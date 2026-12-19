@@ -1,192 +1,160 @@
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { apiRequest } from '../services/apiClient'
 
-function OrderTracking() {
-  const steps = [
-    {
-      title: 'Order Placed',
-      description: 'Your order has been successfully placed.',
-      done: true,
-    },
-    {
-      title: 'Order Confirmed',
-      description: 'Farmer has received your order.',
-      done: true,
-    },
-    {
-      title: 'Preparing Order',
-      description: 'Your crops are being prepared for delivery.',
-      done: false,
-    },
-    {
-      title: 'Out for Delivery',
-      description: 'Your order is on the way.',
-      done: false,
-    },
-    {
-      title: 'Delivered',
-      description: 'Order delivered successfully.',
-      done: false,
-    },
-  ]
+const stages = ['placed', 'accepted', 'packed', 'shipped', 'delivered']
+const labels = {
+  placed: 'Order placed',
+  accepted: 'Accepted',
+  packed: 'Packed',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+}
+
+const price = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+const complete = status => status === 'delivered' || status === 'cancelled'
+
+function Timeline({ order }) {
+  const history = order.statusHistory || []
+  const dates = new Map(history.map(entry => [entry.status, entry.at]))
+  if (!dates.has('placed')) dates.set('placed', order.createdAt)
+  const cancelled = order.status === 'cancelled'
+  const steps = cancelled
+    ? [...stages.filter(stage => dates.has(stage)), 'cancelled']
+    : stages
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <section className="bg-green-700 text-white">
-        <div className="max-w-7xl mx-auto px-6 py-12">
-          <h1 className="text-4xl font-bold">Order Tracking</h1>
-          <p className="mt-2 text-green-100">
-            Track your order from farmer to your doorstep.
-          </p>
-        </div>
-      </section>
-
-      <section className="max-w-4xl mx-auto px-6 py-10">
-        <div className="bg-white rounded-2xl shadow-sm p-6">
-
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <ol aria-label="Order progress" className="mt-6">
+      {steps.map((stage, index) => {
+        const current = stage === order.status
+        const reached = index <= steps.indexOf(order.status)
+        const date = dates.get(stage)
+        return (
+          <li key={stage} aria-current={current ? 'step' : undefined}
+            className="relative flex gap-4 pb-7 last:pb-0">
+            {index < steps.length - 1 && (
+              <span aria-hidden="true" className={'absolute bottom-0 left-3 top-6 w-0.5 ' +
+                (reached && !current ? 'bg-green-600' : 'bg-gray-200')} />
+            )}
+            <span aria-hidden="true" className={'z-10 grid size-6 shrink-0 place-items-center rounded-full text-sm ' +
+              (stage === 'cancelled' ? 'bg-red-600 text-white' : reached
+                ? 'bg-green-700 text-white' : 'border border-gray-300 bg-white text-gray-500')}>
+              {stage === 'cancelled' ? '×' : reached ? '✓' : index + 1}
+            </span>
             <div>
-              <p className="text-sm text-gray-500">Order ID</p>
-              <h2 className="text-2xl font-bold text-gray-900">
-                #KM1001
-              </h2>
-            </div>
-
-            <div className="px-4 py-2 bg-green-100 text-green-700 rounded-full font-semibold">
-              Order Confirmed
-            </div>
-          </div>
-
-          <div className="mt-8 p-5 bg-green-50 rounded-xl">
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-white rounded-xl flex items-center justify-center">
-                <span className="text-4xl">🌾</span>
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold text-gray-900">
-                  Rice
-                </h3>
-
-                <p className="text-gray-600">
-                  1 kg × ₹45
-                </p>
-
-                <p className="text-sm text-gray-500">
-                  Farmer: Ramesh Kumar
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-10">
-            <h2 className="text-xl font-bold text-gray-900">
-              Delivery Status
-            </h2>
-
-            <div className="mt-8">
-              {steps.map((step, index) => (
-                <div
-                  key={step.title}
-                  className="flex gap-5"
-                >
-                  <div className="flex flex-col items-center">
-                    <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${
-                        step.done
-                          ? 'bg-green-600 text-white'
-                          : 'bg-gray-200 text-gray-500'
-                      }`}
-                    >
-                      {step.done ? '✓' : index + 1}
-                    </div>
-
-                    {index !== steps.length - 1 && (
-                      <div
-                        className={`w-1 h-16 ${
-                          step.done
-                            ? 'bg-green-500'
-                            : 'bg-gray-200'
-                        }`}
-                      />
-                    )}
-                  </div>
-
-                  <div className="pb-8">
-                    <h3
-                      className={`text-lg font-bold ${
-                        step.done
-                          ? 'text-green-700'
-                          : 'text-gray-500'
-                      }`}
-                    >
-                      {step.title}
-                    </h3>
-
-                    <p className="mt-1 text-sm text-gray-500">
-                      {step.description}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-4 grid sm:grid-cols-2 gap-4">
-            <div className="p-5 bg-gray-50 rounded-xl">
-              <p className="text-sm text-gray-500">
-                Delivery Address
+              <p className={current ? 'font-bold' : reached ? 'font-medium' : 'text-gray-500'}>
+                {labels[stage]}
               </p>
-              <p className="mt-2 font-semibold text-gray-900">
-                Ranchi, Jharkhand
-              </p>
+              {reached && date && (
+                <time className="text-sm text-gray-600" dateTime={date}>
+                  {new Date(date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                </time>
+              )}
             </div>
-
-            <div className="p-5 bg-gray-50 rounded-xl">
-              <p className="text-sm text-gray-500">
-                Payment
-              </p>
-              <p className="mt-2 font-semibold text-gray-900">
-                Cash on Delivery
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-8 flex flex-col sm:flex-row gap-4">
-            <Link
-              to="/orders"
-              className="flex-1 px-6 py-3 border border-green-600 text-green-700 rounded-lg font-semibold hover:bg-green-50 text-center"
-            >
-              ← My Orders
-            </Link>
-
-            <Link
-              to="/marketplace"
-              className="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 text-center"
-            >
-              Continue Shopping
-            </Link>
-          </div>
-
-        </div>
-      </section>
-
-      <footer className="bg-gray-900 text-white py-8">
-        <div className="max-w-7xl mx-auto px-6 text-center">
-          <h2 className="text-xl font-bold text-green-400">
-            Kissan Mitra
-          </h2>
-
-          <p className="mt-2 text-gray-400">
-            Connecting farmers directly with buyers.
-          </p>
-
-          <p className="mt-5 text-gray-500 text-sm">
-            © 2026 Kissan Mitra. All rights reserved.
-          </p>
-        </div>
-      </footer>
-    </div>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
-export default OrderTracking
+function TrackingDetails({ id }) {
+  const [order, setOrder] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [revision, setRevision] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer
+    async function load() {
+      try {
+        const { data } = await apiRequest('/orders/mine?orderId=' + encodeURIComponent(id), {
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        const match = data.find(row => row._id === id)
+        setOrder(match || null)
+        setError(match ? '' : 'Order not found for this account.')
+        if (match && !complete(match.status)) timer = setTimeout(load, 15000)
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setOrder(null)
+        setError(err.status === 401 ? 'Please log in to track your order.' :
+          err.status === 400 ? 'Invalid order ID.' : 'Unable to load order. Please retry.')
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [id, revision])
+
+  return (
+    <>
+      <div className="my-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold text-green-900">Order tracking</h1>
+        <button disabled={loading} onClick={() => {
+          setLoading(true)
+          setRevision(value => value + 1)
+        }} className="rounded-lg border border-green-700 px-4 py-2 font-semibold text-green-800 disabled:opacity-50">
+          {loading ? 'Loading…' : 'Refresh'}
+        </button>
+      </div>
+      {error && <p role="alert" className="rounded-xl bg-white p-5 text-red-800">
+        {error} <Link to="/login" className="underline">Login</Link>
+      </p>}
+      {order && (
+        <div className="grid items-start gap-5 md:grid-cols-2">
+          <section className="rounded-2xl bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-bold">#{order._id.slice(-6).toUpperCase()}</h2>
+              <span role="status" className={'rounded-full px-3 py-1 text-sm font-semibold ' +
+                (order.status === 'cancelled' ? 'bg-red-50 text-red-800' : 'bg-green-100 text-green-800')}>
+                {labels[order.status]}
+              </span>
+            </div>
+            <Timeline order={order} />
+            {!complete(order.status) && <p className="mt-6 text-sm text-gray-500">Updates every 15 seconds.</p>}
+          </section>
+          <section className="min-w-0 rounded-2xl bg-white p-6 shadow-sm [overflow-wrap:anywhere]">
+            <h2 className="text-xl font-bold">Order summary</h2>
+            {order.items.map((item, i) => (
+              <div key={i} className="flex justify-between gap-4 border-b border-gray-100 py-4">
+                <div>
+                  <p className="font-semibold">{item.name}</p>
+                  <p className="text-sm text-gray-600">{item.quantityKg} kg × {price.format(item.pricePerKg)}</p>
+                </div>
+                <span>{price.format(item.lineTotal)}</span>
+              </div>
+            ))}
+            <p className="mt-4 flex flex-wrap justify-between gap-2 font-bold text-green-800">
+              {order.canUpdateStatus === false ? 'Your subtotal' : 'Order total'}
+              <span>{price.format(order.totalAmount)}</span>
+            </p>
+            <h3 className="mt-6 font-semibold">Delivery address</h3>
+            <p className="mt-1 whitespace-pre-line text-gray-600">{order.deliveryAddress}</p>
+          </section>
+        </div>
+      )}
+    </>
+  )
+}
+
+export default function OrderTracking() {
+  const [params] = useSearchParams()
+  const id = params.get('id')
+  return (
+    <main className="min-h-screen bg-gray-50 text-gray-900">
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <Link to="/orders" className="font-semibold text-green-700">← My Orders</Link>
+        {id ? <TrackingDetails key={id} id={id} /> :
+          <p className="mt-6">Select an order from My Orders to track it.</p>}
+      </div>
+    </main>
+  )
+}
