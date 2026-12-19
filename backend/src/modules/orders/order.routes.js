@@ -38,7 +38,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     orders = await session.withTransaction(async () => {
       const groups = new Map();
       for (const [productId, quantityKg] of normalized) {
-        const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { new: true, session });
+        const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { returnDocument: "after", session });
         if (!product) { const error = new Error("One or more products are unavailable or have insufficient stock"); error.statusCode = 409; throw error; }
         if (product.farmer.toString() === req.user.id) { const error = new Error("Farmers cannot order their own products"); error.statusCode = 403; throw error; }
 
@@ -77,6 +77,14 @@ router.get("/mine", asyncHandler(async (req, res) => {
   else if (req.user.role === "farmer") filter = { "items.farmer": req.user.id };
   else if (req.user.role === "admin") filter = {};
   else return res.status(403).json({ success: false, message: "Access denied" });
+  if (req.query.orderId !== undefined) {
+    const { orderId } = req.query;
+    if (typeof orderId !== "string" || !mongoose.isObjectIdOrHexString(orderId)) {
+      return res.status(400).json({ success: false, message: "Invalid order ID" });
+    }
+    filter._id = orderId;
+    res.set("Cache-Control", "private, no-store");
+  }
   const orders = await Order.find(filter).populate("buyer", "name email").sort({ createdAt: -1 }).lean();
   const data = req.user.role === "farmer"
     ? orders.map(order => farmerView(order, req.user.id))
@@ -111,7 +119,7 @@ router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (r
             }
           }
         },
-        { new: true, session, runValidators: true }
+        { returnDocument: "after", session, runValidators: true }
       );
 
       if (!updatedOrder) {
