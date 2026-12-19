@@ -15,7 +15,6 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     const key = String(item.productId); normalized.set(key, (normalized.get(key) || 0) + Number(item.quantityKg));
   }
   const session = await mongoose.startSession();
-  const originalStatus = order.status;
   let order;
   try {
     await session.withTransaction(async () => {
@@ -59,61 +58,57 @@ router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (r
   if (!allowedTransitions[order.status]?.includes(nextStatus)) return res.status(409).json({ success: false, message: `Cannot change order from ${order.status} to ${nextStatus}` });
   const session = await mongoose.startSession();
 
-try {
-  await session.withTransaction(async () => {
-    const updatedOrder = await Order.findOneAndUpdate(
-      { _id: order._id, status: originalStatus },
-      {
-        $set: { status: nextStatus },
-        $push: {
-          statusHistory: {
-            status: nextStatus,
-            by: req.user.id,
-            at: new Date()
+  const originalStatus = order.status;
+  let committedOrder;
+  try {
+    committedOrder = await session.withTransaction(async () => {
+      const updatedOrder = await Order.findOneAndUpdate(
+        { _id: order._id, status: originalStatus },
+        {
+          $set: { status: nextStatus },
+          $push: {
+            statusHistory: {
+              status: nextStatus,
+              by: req.user.id,
+              at: new Date()
+            }
           }
-        }
-      },
-      { new: true, session, runValidators: true }
-    );
+        },
+        { new: true, session, runValidators: true }
+      );
 
-    if (!updatedOrder) {
-      const error = new Error("Order status has already changed");
-      error.statusCode = 409;
-      throw error;
-    }
-
-    if (nextStatus === "cancelled") {
-      for (const item of updatedOrder.items) {
-        const restored = await Product.updateOne(
-          { _id: item.product },
-          { $inc: { quantityKg: item.quantityKg } },
-          { session }
-        );
-
-        if (restored.matchedCount !== 1) {
-          const error = new Error("Product unavailable for stock restoration");
-          error.statusCode = 409;
-          throw error;
-        }
-        await Product.updateOne(
-  {
-    _id: item.product,
-    status: "sold_out",
-    quantityKg: { $gt: 0 }
-  },
-  { $set: { status: "active" } },
-  { session }
-   );
+      if (!updatedOrder) {
+        const error = new Error("Order status has already changed");
+        error.statusCode = 409;
+        throw error;
       }
-    }
 
-    order.status = updatedOrder.status;
-    order.statusHistory = updatedOrder.statusHistory;
-    order.updatedAt = updatedOrder.updatedAt;
-  });
-} finally {
-  await session.endSession();
-}
-  res.json({ success: true, message: "Order status updated", data: order });
+      if (nextStatus === "cancelled") {
+        for (const item of updatedOrder.items) {
+          const restored = await Product.updateOne(
+            { _id: item.product },
+            { $inc: { quantityKg: item.quantityKg } },
+            { session }
+          );
+
+          if (restored.matchedCount !== 1) {
+            const error = new Error("Product unavailable for stock restoration");
+            error.statusCode = 409;
+            throw error;
+          }
+          await Product.updateOne(
+            { _id: item.product, status: "sold_out", quantityKg: { $gt: 0 } },
+            { $set: { status: "active" } },
+            { session }
+          );
+        }
+      }
+
+      return updatedOrder;
+    });
+  } finally {
+    await session.endSession();
+  }
+  res.json({ success: true, message: "Order status updated", data: committedOrder });
 }));
 module.exports = router;
