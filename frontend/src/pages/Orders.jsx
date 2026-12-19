@@ -1,9 +1,10 @@
 
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { orderApi } from '../services/apiClient'
+import { orderApi, SessionContext } from '../services/apiClient'
 
 function Orders() {
+  const { user } = useContext(SessionContext)
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -42,7 +43,7 @@ function Orders() {
     <div className="min-h-screen bg-gray-50">
       <section className="bg-green-700 text-white">
         <div className="mx-auto max-w-7xl px-6 py-12">
-          <h1 className="text-4xl font-bold">My Orders</h1>
+          <h1 className="text-4xl font-bold">{user.role === 'admin' ? 'All Orders' : 'My Orders'}</h1>
           <p className="mt-2 text-green-100">
             Track and manage your Kissan Mitra orders.
           </p>

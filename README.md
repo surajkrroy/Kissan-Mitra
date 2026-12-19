@@ -8,7 +8,17 @@ Kissan Mitra connects farmers and buyers through a React marketplace and an Expr
 - Buyers can search by crop or location, filter by category, manage a browser-local cart and track deliveries.
 - Checkout creates one order per farmer in a single transaction. A stock shortage or a changed price cancels the transaction.
 - The order lifecycle runs from placed to accepted, packed, shipped and delivered. Placed and accepted orders can be cancelled. Cancellation restores stock.
-- Admins can manage legacy mixed orders through the API. Public registration supports buyer and farmer accounts.
+- Existing admins land on `/admin/dashboard` after login. Public registration supports buyer and farmer accounts.
+
+## Admin dashboard
+
+The overview shows open orders, active in-stock listings, registered farmers and registered buyers. Refresh the dashboard to pull changes made in other sessions.
+
+- **Orders** supports search by order ID, buyer or crop, open and closed filters, tracking and status updates. Only admins can change the status of legacy mixed orders.
+- **Listings** supports crop or location search, status filters and confirmed hide or restore actions. These use the existing listing visibility setting. A farmer can still change visibility for their own listing.
+- **Accounts** is a read-only directory with name and role filters. It omits contact details and passwords. Listings and accounts return 12 records per page.
+
+The API checks the current database role for every admin request. Admin accounts must be provisioned separately by the project owner. There is no default admin password.
 
 ## Local development
 
@@ -70,7 +80,7 @@ Start with `npm --prefix backend start`. Use /api/health for readiness. Expect H
 ## Remaining work
 
 - The homepage has illustrative crop and mandi prices. The marketplace uses actual database listings. A live mandi feed is pending.
-- Online payments and a dedicated admin management dashboard are pending.
+- Online payment gateway integration is pending.
 - Carts are stored per buyer in the current browser. Cross-device sync is pending.
 - Public hosting, production database connectivity, HTTPS and a post-deployment smoke test remain unverified.
 

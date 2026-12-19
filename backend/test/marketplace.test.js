@@ -84,6 +84,39 @@ test('order and inventory lifecycle', {
   const product = { name: 'Rice', pricePerKg: 20, quantityKg: 5, category: 'Grains', location: 'Ranchi' }
   const id = (await request('POST', 'products', farmer, product, 201)).data._id
   const path = 'products/' + id
+  await t.test('admin routes reject guests and non-admin users', async () => {
+    for (const route of ['overview', 'listings', 'accounts']) {
+      await request('GET', 'admin/' + route, null, undefined, 401)
+      for (const token of [buyer, farmer]) {
+        await request('GET', 'admin/' + route, token, undefined, 403)
+      }
+    }
+    await request('POST', 'auth/register', null, {
+      name: 'staff', email: 'staff@example.test', password: randomUUID(), role: 'admin',
+    }, 422)
+  })
+  const staff = await register('staff', 'buyer')
+  await mongoose.model('User').updateOne({ email: 'staff@example.test' }, { role: 'admin' })
+  await t.test('admin counts and account fields are limited to the directory contract', async () => {
+    const result = await request('GET', 'admin/overview', staff)
+    assert.deepEqual(result.data, { farmers: 1, buyers: 1, listings: 1, openOrders: 0 })
+    const directory = await request('GET', 'admin/accounts?filter=farmer&q=Farm', staff)
+    assert.equal(directory.pagination.total, 1)
+    assert.deepEqual(Object.keys(directory.data[0]).sort(), ['_id', 'createdAt', 'isActive', 'name', 'role'])
+    await request('GET', 'admin/accounts?filter=unknown', staff, undefined, 400)
+    await request('GET', 'admin/listings?page=0', staff, undefined, 400)
+  })
+  await t.test('listing moderation respects visibility and current admin role', async () => {
+    const listed = await request('GET', 'admin/listings?q=Ranchi', staff)
+    const row = listed.data[0]
+    assert.equal(row._id, id)
+    assert.deepEqual(Object.keys(row.farmer).sort(), ['_id', 'name'])
+    await request('PATCH', path, staff, { status: 'hidden', expectedUpdatedAt: row.updatedAt })
+    await request('GET', path, null, undefined, 404)
+    await request('PATCH', path, staff, { status: 'active' })
+    await mongoose.model('User').updateOne({ email: 'staff@example.test' }, { role: 'buyer' })
+    await request('GET', 'admin/overview', staff, undefined, 403)
+  })
   const buy = (price, status) => request('POST', 'orders', buyer, {
     items: [{ productId: id, quantityKg: 5, expectedPricePerKg: price }],
     deliveryAddress: 'Test address Ranchi',

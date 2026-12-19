@@ -15,7 +15,7 @@ function Navbar() {
   if (!user || user.role === 'buyer') links.push(['/cart', 'Cart'])
   if (user?.role === 'buyer') links.push(['/orders', 'My Orders'])
   if (user?.role === 'farmer') links.push(['/farmer/dashboard', 'Dashboard'])
-  if (user?.role === 'admin') links.push(['/orders', 'All Orders'])
+  if (user?.role === 'admin') links.push(['/admin/dashboard', 'Admin'], ['/orders', 'All Orders'])
 
   function logout() {
     // Explicit logout must not preserve the previous account's return URL.

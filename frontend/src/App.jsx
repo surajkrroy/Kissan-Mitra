@@ -13,6 +13,7 @@ import Orders from './pages/Orders'
 import OrderTracking from './pages/OrderTracking'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import AdminDashboard from './pages/AdminDashboard'
 import FarmerDashboard from './pages/FarmerDashboard'
 
 function MandiPrices() {
@@ -65,12 +66,13 @@ const permissions = {
   '/checkout': ['buyer'],
   '/orders': ['buyer', 'admin'],
   '/order-tracking': ['buyer', 'admin'],
+  '/admin/dashboard': ['admin'],
   '/farmer/dashboard': ['farmer'],
 }
 
 function landing(role) {
   if (role === 'farmer') return '/farmer/dashboard'
-  if (role === 'admin') return '/orders'
+  if (role === 'admin') return '/admin/dashboard'
   return '/marketplace'
 }
 
@@ -178,6 +180,7 @@ function App() {
           <Route path="/orders" element={<Protected path="/orders"><Navbar /><Orders /></Protected>} />
           <Route path="/order-tracking" element={<Protected path="/order-tracking"><Navbar /><OrderTracking /></Protected>} />
           <Route path="/checkout" element={<Protected path="/checkout"><Navbar /><Checkout /></Protected>} />
+          <Route path="/admin/dashboard" element={<Protected path="/admin/dashboard"><Navbar /><AdminDashboard /></Protected>} />
           <Route path="/farmer/dashboard" element={<Protected path="/farmer/dashboard"><FarmerDashboard /></Protected>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

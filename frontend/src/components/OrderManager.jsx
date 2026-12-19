@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { orderApi } from '../services/apiClient'
+
+const nextAction = {
+  placed: ['accepted', 'Accept order'],
+  accepted: ['packed', 'Mark packed'],
+  packed: ['shipped', 'Mark shipped'],
+  shipped: ['delivered', 'Mark delivered'],
+}
+
+const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+
+export default function OrderManager({ onStockChange, admin = false, onUpdate }) {
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [view, setView] = useState('All')
+  const [search, setSearch] = useState('')
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    orderApi.mine()
+      .then(({ data }) => { if (active) setOrders(data) })
+      .catch(err => { if (active) setError(err.message || 'Orders load nahi ho paaye.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [reload])
+
+  function refresh() {
+    setLoading(true)
+    setError('')
+    setMessage('')
+    setReload(value => value + 1)
+  }
+
+  async function update(order, status) {
+    const id = order._id
+    const label = '#' + id.slice(-6)
+    if (status === 'cancelled' &&
+        !window.confirm('Cancel order ' + label + '? Stock will be restored.')) return
+
+    setBusy(id)
+    setError('')
+    setMessage('')
+    try {
+      const { data } = await orderApi.updateStatus(id, status)
+      setOrders(current => current.map(row => row._id === id
+        ? { ...row, status: data.status, statusHistory: data.statusHistory }
+        : row))
+      setMessage('Order ' + label + ' ' + data.status + '.')
+      onUpdate?.()
+      if (data.status === 'cancelled') await onStockChange?.()
+    } catch (err) {
+      if (err.status === 409) {
+        refresh()
+        setError('Order update nahi hua. Latest status check karein.')
+        await onStockChange?.()
+      } else {
+        setError(err.message || 'Order update nahi hua. Refresh karke dekhein.')
+      }
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const open = orders.filter(order => nextAction[order.status])
+  const filtered = view === 'Open' ? open : view === 'Closed'
+    ? orders.filter(order => !nextAction[order.status]) : orders
+
+  const query = search.trim().toLowerCase()
+  const visible = !query ? filtered : filtered.filter(order =>
+    [order._id, '#' + order._id.slice(-6), order.buyer?.name, ...order.items.map(item => item.name)]
+      .some(value => value?.toLowerCase().includes(query)))
+
+  return (
+    <section className="mt-6" aria-label={admin ? "Marketplace orders" : "Farm orders"}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold">Customer orders</h2>
+        <button onClick={refresh} disabled={loading || !!busy}
+          className="rounded-lg border border-green-700 px-4 py-2 text-sm font-semibold text-green-800 disabled:opacity-50">
+          Refresh
+        </button>
+      </div>
+      {admin && (
+        <input type="search" aria-label="Search orders" placeholder="Order ID, buyer or crop"
+          maxLength={80} value={search} onChange={event => setSearch(event.target.value)}
+          className="mt-4 w-full rounded-lg border border-gray-300 bg-white px-4 py-2" />
+      )}
+      <div className="my-4 flex flex-wrap gap-2">
+        {['All', 'Open', 'Closed'].map((name, i) => (
+          <button key={name} aria-pressed={view === name} onClick={() => setView(name)}
+            className="rounded-full border border-gray-200 bg-white px-3 py-2 text-sm font-medium aria-pressed:border-green-800 aria-pressed:bg-green-800 aria-pressed:text-white">
+            {name} {[orders.length, open.length, orders.length - open.length][i]}
+          </button>
+        ))}
+      </div>
+      {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
+      {message && <p role="status" className="mb-3 text-green-800">{message}</p>}
+      {loading ? <p role="status">Loading orders…</p> : !visible.length && !error
+        ? <p className="rounded-xl bg-white p-6">No orders in this view.</p>
+        : visible.map(order => {
+          const action = nextAction[order.status]
+          const readOnly = order.canUpdateStatus === false
+          return (
+            <article key={order._id} className="mb-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold">Order #{order._id.slice(-6)}</h3>
+                <span className={'rounded-full px-3 py-1 text-sm font-semibold capitalize ' +
+                  (order.status === 'cancelled' ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-800')}>
+                  {order.status}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-gray-600">
+                {order.buyer?.name || 'Buyer'} · {new Date(order.createdAt).toLocaleString('en-IN')}
+              </p>
+              <ul className="my-4 space-y-2 border-y border-gray-100 py-3">
+                {order.items.map(item => (
+                  <li key={item.product} className="flex justify-between gap-3">
+                    <span>{item.name} · {item.quantityKg} kg × {money.format(item.pricePerKg)}</span>
+                    <span>{money.format(item.lineTotal)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="font-bold">{readOnly ? 'Your subtotal' : 'Total'} {money.format(order.totalAmount)}</p>
+              <p className="mt-2 text-sm text-gray-700">Delivery · {order.deliveryAddress}</p>
+              {admin && <Link to={'/order-tracking?id=' + order._id}
+                className="mt-3 inline-block font-semibold text-green-800 underline">View timeline</Link>}
+              {readOnly ? <p className="mt-3 text-sm text-amber-900">Mixed order · Only an admin can change its status.</p>
+                : action && (
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button disabled={!!busy} onClick={() => update(order, action[0])}
+                      className="rounded-lg bg-green-700 px-4 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
+                      {busy === order._id ? 'Updating…' : action[1]}
+                    </button>
+                    {['placed', 'accepted'].includes(order.status) && (
+                      <button disabled={!!busy} onClick={() => update(order, 'cancelled')}
+                        className="rounded-lg border border-red-200 px-4 py-2 font-semibold text-red-700 disabled:opacity-50">
+                        Cancel order
+                      </button>
+                    )}
+                  </div>
+                )}
+            </article>
+          )
+        })}
+    </section>
+  )
+}

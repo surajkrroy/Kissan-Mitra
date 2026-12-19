@@ -43,6 +43,7 @@ app.get(["/api/health", "/api/v1/health"], (_req, res) => {
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/products", catalogueRoutes);
 app.use("/api/v1/orders", orderRoutes);
+app.use("/api/v1/admin", require("./modules/admin/admin.routes"));
 if (serveFrontend) {
   app.use("/api", notFound);
   app.use(express.static(frontend, { index: false }));
