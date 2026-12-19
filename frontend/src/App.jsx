@@ -26,7 +26,7 @@ function MandiPrices() {
         </h1>
 
         <p className="mt-3 text-gray-600">
-          Check current mandi prices.
+          Live mandi rates are unavailable. The homepage shows sample prices.
         </p>
       </div>
     </div>
@@ -42,6 +42,10 @@ function About() {
         <h1 className="text-4xl font-bold text-green-700">
           About Kissan Mitra
         </h1>
+        <p className="mt-4 text-gray-700">
+          Farmers list crops and manage stock. Buyers can order from multiple farms,
+          track each delivery and pay on arrival.
+        </p>
 
         <p className="mt-3 text-gray-600">
           Connecting farmers and buyers directly.

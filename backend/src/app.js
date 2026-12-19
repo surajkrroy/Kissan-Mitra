@@ -1,4 +1,7 @@
 const express = require("express");
+const path = require("node:path");
+const fs = require("node:fs");
+const mongoose = require("mongoose");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
@@ -9,18 +12,45 @@ const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
 app.disable("x-powered-by");
-app.use(helmet());
+const serveFrontend = process.env.SERVE_FRONTEND === "true";
+const frontend = path.resolve(__dirname, "../../frontend/dist");
+if (serveFrontend && !fs.existsSync(path.join(frontend, "index.html"))) {
+  throw new Error("Build frontend/dist before enabling SERVE_FRONTEND");
+}
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      imgSrc: ["'self'", "data:", "https:"],
+      upgradeInsecureRequests: process.env.NODE_ENV === "production" ? [] : null,
+    },
+  },
+}));
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 app.use("/api/v1/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false }));
 
-app.get("/", (_req, res) => res.json({ success: true, name: "Kissan-Mitra API", version: "1.0.0" }));
-app.get("/api/health", (_req, res) => res.json({ success: true, api: "ok", database: require("mongoose").connection.readyState === 1 ? "connected" : "disconnected" }));
-app.get("/api/v1/health", (_req, res) => res.json({ success: true, api: "ok", database: require("mongoose").connection.readyState === 1 ? "connected" : "disconnected" }));
+if (!serveFrontend) {
+  app.get("/", (_req, res) => res.json({ success: true, name: "Kissan-Mitra API", version: "1.0.0" }));
+}
+
+app.get(["/api/health", "/api/v1/health"], (_req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.set("Cache-Control", "no-store").status(connected ? 200 : 503).json({
+    success: connected, api: "ok", database: connected ? "connected" : "disconnected",
+  });
+});
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/products", catalogueRoutes);
 app.use("/api/v1/orders", orderRoutes);
+if (serveFrontend) {
+  app.use("/api", notFound);
+  app.use(express.static(frontend, { index: false }));
+  app.get("/{*path}", (req, res, next) => {
+    if (!req.accepts("html") || path.extname(req.path)) return next();
+    res.set("Cache-Control", "no-cache").sendFile(path.join(frontend, "index.html"));
+  });
+}
 app.use(notFound);
 app.use(errorHandler);
 module.exports = app;

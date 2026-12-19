@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const { authenticate, allowRoles } = require("../../middleware/auth");
 const asyncHandler = require("../../utils/asyncHandler");
 const Product = require("./product.model");
+const Order = require("../orders/order.model");
 
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -168,7 +169,7 @@ router.get(
 
     const [items, total] = await Promise.all([
       Product.find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
@@ -279,7 +280,14 @@ router.patch(
       });
     }
 
-    const allowedKeys = [...editableFields, "status"];
+    const conflict = "Listing changed. Reopen it to review the latest stock.";
+    if (Object.hasOwn(req.body, "expectedUpdatedAt") &&
+        req.body.expectedUpdatedAt !== product.updatedAt?.toISOString()) {
+      return res.status(409).json({ success: false, message: conflict });
+    }
+    // Include the version read above in the save condition, even for legacy clients.
+    product.$where = { updatedAt: product.updatedAt };
+    const allowedKeys = [...editableFields, "status", "expectedUpdatedAt"];
     const unknownKeys = Object.keys(req.body).filter(
       (key) => !allowedKeys.includes(key)
     );
@@ -329,7 +337,22 @@ router.patch(
       product.status = req.body.status;
     }
 
-    await product.save();
+    if (product.status === "sold_out" && product.quantityKg > 0 &&
+        Object.hasOwn(req.body, "quantityKg") && !Object.hasOwn(req.body, "status")) {
+      product.status = "active";
+    }
+    if (product.status === "active" && product.quantityKg === 0) {
+      product.status = "sold_out";
+    }
+
+    try {
+      await product.save();
+    } catch (err) {
+      if (err.name === "DocumentNotFoundError") {
+        return res.status(409).json({ success: false, message: conflict });
+      }
+      throw err;
+    }
 
     res.json({
       success: true,
@@ -371,7 +394,20 @@ router.delete(
       });
     }
 
-    await product.deleteOne();
+    // Checkout writes this same document, so a concurrent sale forces a retry.
+    await mongoose.connection.transaction(async session => {
+      const removed = await Product.deleteOne({ _id: product._id, farmer: product.farmer }, { session });
+      if (!removed.deletedCount) {
+        throw Object.assign(new Error("Product not found"), { statusCode: 404 });
+      }
+      const pending = await Order.exists({
+        "items.product": product._id,
+        status: { $in: ["placed", "accepted", "packed", "shipped"] },
+      }).session(session);
+      if (pending) {
+        throw Object.assign(new Error("This product has open orders. Hide it instead."), { statusCode: 409 });
+      }
+    });
 
     res.json({
       success: true,

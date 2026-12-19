@@ -4,9 +4,13 @@ import { Link, useParams, useNavigate } from 'react-router-dom'
 import { productApi, SessionContext } from '../services/apiClient'
 
 function ProductDetails() {
+  const { id } = useParams()
+  return <ProductView key={id} id={id} />
+}
+
+function ProductView({ id }) {
   const { user } = useContext(SessionContext)
   const key = cartKey(user)
-  const { id } = useParams()
   const navigate = useNavigate()
 
   const [product, setProduct] = useState(null)
@@ -16,10 +20,6 @@ function ProductDetails() {
 
   useEffect(() => {
     let active = true
-
-    setLoading(true)
-    setError('')
-    setProduct(null)
 
     productApi
       .get(id)

@@ -1,16 +1,7 @@
-# React + Vite
+# Kissan Mitra frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React, Vite, Tailwind CSS and React Router power the buyer and farmer interfaces.
 
-Currently, two official plugins are available:
+Run `npm ci` and `npm run dev` in this directory. Start the backend separately. Development uses http://localhost:5000/api/v1 by default. A production build uses /api/v1 on the same origin. Set VITE_API_BASE_URL before building if the API has its own host.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Run `npm run lint` and `npm run build` to verify changes. See the [project README](../README.md) for database configuration, integration tests and deployment.

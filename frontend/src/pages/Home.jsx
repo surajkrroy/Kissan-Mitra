@@ -1,5 +1,11 @@
 import { Link } from 'react-router-dom'
+import { useContext } from 'react'
+import { SessionContext } from '../services/apiClient'
+
 function Home() {
+  const { user } = useContext(SessionContext)
+  const sellerPath = user ? '/farmer/dashboard' : '/register?role=farmer'
+  const canSell = !user || user.role === 'farmer'
   return (
     <div className="min-h-screen bg-green-50">
 
@@ -35,9 +41,7 @@ function Home() {
                       Explore Marketplace
                </Link>
 
-              <button className="px-7 py-3 bg-white text-green-700 border border-green-600 rounded-lg font-semibold hover:bg-green-50 transition">
-                Sell Your Crops
-              </button>
+              {canSell && <Link to={sellerPath} className="px-7 py-3 bg-white text-green-700 border border-green-600 rounded-lg font-semibold hover:bg-green-50 transition">Sell Your Crops</Link>}
 
             </div>
           </div>
@@ -164,17 +168,15 @@ function Home() {
 
             <div>
               <h2 className="text-3xl font-bold text-gray-900">
-                Popular Crops
+                Sample Crops
               </h2>
 
               <p className="mt-2 text-gray-600">
-                Fresh crops available from farmers.
+                Open Marketplace for current listings and prices.
               </p>
             </div>
 
-            <button className="text-green-700 font-semibold hover:text-green-800">
-              View All →
-            </button>
+            <Link to="/marketplace" className="text-green-700 font-semibold hover:text-green-800">View All →</Link>
 
           </div>
 
@@ -299,11 +301,11 @@ function Home() {
           <div className="text-center mb-10">
 
             <h2 className="text-3xl font-bold text-gray-900">
-              Today's Mandi Prices
+              Sample Mandi Prices
             </h2>
 
             <p className="mt-3 text-gray-600">
-              Check the latest crop prices before buying or selling.
+              Example prices for illustration. Live market rates are unavailable.
             </p>
 
           </div>
@@ -507,13 +509,9 @@ function Home() {
 
           <div className="mt-8 flex justify-center gap-4 flex-wrap">
 
-            <button className="px-7 py-3 bg-white text-green-700 rounded-lg font-semibold hover:bg-green-50 transition">
-              Start Buying
-            </button>
+            <Link to="/marketplace" className="px-7 py-3 bg-white text-green-700 rounded-lg font-semibold hover:bg-green-50 transition">Start Buying</Link>
 
-            <button className="px-7 py-3 border border-white text-white rounded-lg font-semibold hover:bg-green-600 transition">
-              Start Selling
-            </button>
+            {canSell && <Link to={sellerPath} className="px-7 py-3 border border-white text-white rounded-lg font-semibold hover:bg-green-600 transition">Start Selling</Link>}
 
           </div>
 
@@ -550,17 +548,11 @@ function Home() {
 
               <div className="mt-3 space-y-2 text-gray-400">
 
-                <p className="hover:text-white cursor-pointer">
-                  Home
-                </p>
+                <Link className="block hover:text-white" to="/">Home</Link>
 
-                <p className="hover:text-white cursor-pointer">
-                  Marketplace
-                </p>
+                <Link className="block hover:text-white" to="/marketplace">Marketplace</Link>
 
-                <p className="hover:text-white cursor-pointer">
-                  Mandi Prices
-                </p>
+                <Link className="block hover:text-white" to="/mandi-prices">Mandi Prices</Link>
 
               </div>
 
@@ -578,7 +570,7 @@ function Home() {
               </p>
 
               <p className="mt-2 text-gray-400">
-                Email: support@kissanmitra.com
+                Kissan Mitra · Academic project
               </p>
 
             </div>

@@ -1,10 +1,11 @@
 import { useContext, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { authApi, SessionContext } from '../services/apiClient'
 
 export default function Register() {
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'buyer', phone: '', address: '' })
+  const [params] = useSearchParams()
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: params.get('role') === 'farmer' ? 'farmer' : 'buyer', phone: '', address: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { state } = useLocation()

@@ -1,77 +1,77 @@
 # Kissan Mitra
 
-A farmer-to-buyer marketplace prototype built with React, Node.js and Express.
+Kissan Mitra connects farmers and buyers through a React marketplace and an Express API backed by MongoDB. The web app supports cash on delivery.
 
 ## Current features
 
-- Homepage and marketplace
-- Product details, cart and checkout interfaces
-- Orders and order tracking interfaces
-- Placeholder pages for mandi prices, login and registration
-- Express backend with a health-check endpoint
+- Farmers can list crops, edit stock, hide listings, fulfil orders and cancel eligible orders.
+- Buyers can search by crop or location, filter by category, manage a browser-local cart and track deliveries.
+- Checkout creates one order per farmer in a single transaction. A stock shortage or a changed price cancels the transaction.
+- The order lifecycle runs from placed to accepted, packed, shipped and delivered. Placed and accepted orders can be cancelled. Cancellation restores stock.
+- Admins can manage legacy mixed orders through the API. Public registration supports buyer and farmer accounts.
 
-The current repository contains a frontend prototype and a minimal API. Database integration, authentication, live mandi prices and persistent order processing are not established by the backend reviewed here.
+## Local development
 
-## Technology stack
+Use Node.js 24, npm and a transaction-capable MongoDB deployment. Use an Atlas cluster or a configured replica set. A standalone MongoDB server cannot run checkout transactions.
 
-| Layer | Technologies |
+Run these commands in PowerShell from the repository root. For first-time setup, copy the backend example only if the local file is missing.
+
+```powershell
+Set-Location backend
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+Put the generated value in JWT_SECRET in backend/.env. Set MONGO_URI to your database connection string, including the database name. Keep secrets out of Git. Start the API with `npm run dev`. The default API port is 5000.
+
+In another terminal at the repository root, run the frontend.
+
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. For a different development origin, set CLIENT_URL on the backend. VITE_API_BASE_URL can override the API base in the frontend and must include /api/v1.
+
+## Verification
+
+From frontend run `npm run lint` and `npm run build`. From backend run `npm test`. The integration suite starts a private, temporary MongoDB replica set when MONGOD_BIN points to a local mongod executable. It skips that suite if the executable is unspecified. Never point the tests at a shared database.
+
+```powershell
+$env:MONGOD_BIN = (Get-Command mongod -ErrorAction Stop).Source
+npm test
+```
+
+## Deployment
+
+For a single Node service, keep both project directories together. Run the following from the repository root during the build stage.
+
+```sh
+npm --prefix frontend ci --include=dev
+npm --prefix frontend run build
+npm --prefix backend ci --omit=dev
+```
+
+Leave VITE_API_BASE_URL blank for a same-origin build. The production browser uses /api/v1. Include frontend/dist in the runtime image.
+
+| Runtime setting | Value |
 | --- | --- |
-| Frontend | React, Vite, Tailwind CSS, React Router |
-| Backend | Node.js, Express, CORS, dotenv |
-| Development | npm, nodemon, ESLint, Git |
-## Project structure
+| NODE_ENV | production |
+| SERVE_FRONTEND | true for the combined site, false for API only |
+| CLIENT_URL | Exact public HTTPS origin without trailing slash |
+| MONGO_URI | Connection string supplied by the host's secret manager |
+| JWT_SECRET | Random secret of at least 32 characters |
+| PORT | Host-assigned port, default 5000 |
 
-```text
-frontend/        React web application
-  src/
-    components/ Shared UI components
-    pages/      Application screens
-backend/
-  server.js     Express entry point
-```
+Start with `npm --prefix backend start`. Use /api/health for readiness. Expect HTTP 200 with database connected, or HTTP 503 during disconnection. Set up HTTPS at the hosting layer. Confirm database access from the host. Test direct navigation to /orders and /farmer/dashboard and verify a checkout using disposable staging accounts before releasing.
 
-## Run locally
+## Remaining work
 
-Install a compatible Node.js version (Node.js 24 recommended), npm and Git.
+- The homepage has illustrative crop and mandi prices. The marketplace uses actual database listings. A live mandi feed is pending.
+- Online payments and a dedicated admin management dashboard are pending.
+- Carts are stored per buyer in the current browser. Cross-device sync is pending.
+- Public hosting, production database connectivity, HTTPS and a post-deployment smoke test remain unverified.
 
-```bash
-git clone https://github.com/surajkrroy/Kissan-Mitra.git
-cd Kissan-Mitra
-```
-
-Start the frontend in one terminal:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open the local URL printed by Vite (typically http://localhost:5173).
-
-Start the backend in a separate terminal, from the repository root:
-
-```bash
-cd backend
-npm install
-npm run dev
-```
-
-The API defaults to http://localhost:5000. Set `PORT` in the backend environment if a different port is needed.
-
-## API
-
-| Method | Route | Purpose |
-| --- | --- | --- |
-| GET | / | Backend status |
-| GET | /api/health | Health check |
-
-```bash
-curl http://localhost:5000/api/health
-```
-
-## Development checks
-
-From the frontend directory, run `npm run build` and `npm run lint`.
-
-**Status:** Academic team project / frontend and API prototype.
+The assignments directory contains separate coursework. Launch instructions above apply to the main frontend and backend.

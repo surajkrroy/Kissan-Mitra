@@ -1,0 +1,128 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { once } = require('node:events')
+const { spawn } = require('node:child_process')
+const { randomUUID } = require('node:crypto')
+const { mkdtemp, rm } = require('node:fs/promises')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const mongoose = require('mongoose')
+const app = require('../src/app')
+
+async function listen(t) {
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  return 'http://127.0.0.1:' + server.address().port
+}
+
+test('orders require login and unknown API routes return JSON', async t => {
+  const root = await listen(t)
+  const health = await fetch(root + '/api/health')
+  assert.equal(health.status, 503)
+  const orders = await fetch(root + '/api/v1/orders/mine')
+  assert.equal(orders.status, 401)
+  const missing = await fetch(root + '/api/v1/missing')
+  assert.equal(missing.status, 404)
+  assert.equal((await missing.json()).success, false)
+})
+
+// Always run against a new local replica set. Never use the developer's MONGO_URI.
+test('order and inventory lifecycle', {
+  skip: !process.env.MONGOD_BIN && 'Set MONGOD_BIN to run the replica set integration suite',
+  timeout: 45000,
+}, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'km-test-'))
+  const replica = 'km' + randomUUID().replaceAll('-', '')
+  const db = spawn(process.env.MONGOD_BIN, [
+    '--dbpath', directory, '--bind_ip', '127.0.0.1', '--port', '0',
+    '--replSet', replica, '--nounixsocket', '--oplogSize', '64',
+  ], { stdio: ['ignore', 'pipe', 'inherit'] })
+  t.after(async () => {
+    await mongoose.disconnect()
+    if (db.exitCode === null && db.kill()) await once(db, 'exit')
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 })
+  })
+  const port = await new Promise((resolve, reject) => {
+    db.once('error', reject)
+    db.once('exit', code => reject(new Error('mongod stopped, exit ' + code)))
+    let buffer = ''
+    db.stdout.on('data', chunk => {
+      buffer = (buffer + chunk).slice(-65536)
+      const match = buffer.match(/"msg":"Waiting for connections".*?"port":(\d+)/)
+      if (match) resolve(Number(match[1]))
+    })
+  })
+  const host = '127.0.0.1:' + port
+  const url = 'mongodb://' + host + '/km_test'
+  const bootstrap = await mongoose.createConnection(url + '?directConnection=true',
+    { serverSelectionTimeoutMS: 4000 }).asPromise()
+  try {
+    await bootstrap.db.admin().command({ replSetInitiate: { _id: replica, members: [{ _id: 0, host }] } })
+  } finally {
+    await bootstrap.close()
+  }
+  process.env.JWT_SECRET = randomUUID()
+  await mongoose.connect(url + '?replicaSet=' + replica, { serverSelectionTimeoutMS: 8000 })
+  await Promise.all(Object.values(mongoose.models).map(model => model.init()))
+  const root = await listen(t)
+  async function request(method, path, token, body, status = 200) {
+    const response = await fetch(root + '/api/v1/' + path, {
+      method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+      body: JSON.stringify(body),
+    })
+    const payload = await response.json()
+    assert.equal(response.status, status, method + ' ' + path + ' returned ' + response.status)
+    return payload
+  }
+  async function register(name, role) {
+    const data = { name, role, email: name + '@example.test', password: randomUUID() }
+    return (await request('POST', 'auth/register', null, data, 201)).token
+  }
+  const farmer = await register('farmer', 'farmer')
+  const buyer = await register('buyer', 'buyer')
+  const product = { name: 'Rice', pricePerKg: 20, quantityKg: 5, category: 'Grains', location: 'Ranchi' }
+  const id = (await request('POST', 'products', farmer, product, 201)).data._id
+  const path = 'products/' + id
+  const buy = (price, status) => request('POST', 'orders', buyer, {
+    items: [{ productId: id, quantityKg: 5, expectedPricePerKg: price }],
+    deliveryAddress: 'Test address Ranchi',
+  }, status)
+
+  await t.test('changed price leaves all stock available', async () => {
+    await buy(18, 409)
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+  })
+  await t.test('hidden stock stays hidden when replenished', async () => {
+    await request('PATCH', path, farmer, { status: 'hidden' })
+    await request('PATCH', path, farmer, { quantityKg: 5 })
+    await request('GET', path, null, undefined, 404)
+    await request('PATCH', path, farmer, { status: 'active' })
+  })
+  const beforeSale = (await request('GET', path)).data
+  const order = (await buy(20, 201)).data
+  await t.test('stale farmer form cannot overwrite a sale', async () => {
+    await request('PATCH', path, farmer, { quantityKg: 5, expectedUpdatedAt: beforeSale.updatedAt }, 409)
+    await request('GET', path, null, undefined, 404)
+  })
+  await t.test('open order prevents product deletion', async () => {
+    await request('DELETE', path, farmer, undefined, 409)
+  })
+  await t.test('cancellation restores inventory only once', async () => {
+    const cancel = code => request('PATCH', 'orders/' + order._id + '/status', farmer, { status: 'cancelled' }, code)
+    await cancel(200)
+    await cancel(409)
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+  })
+  await t.test('an unreferenced listing can be deleted by its owner', async () => {
+    const extra = (await request('POST', 'products', farmer, product, 201)).data._id
+    await request('DELETE', 'products/' + extra, buyer, undefined, 403)
+    await request('DELETE', 'products/' + extra, farmer)
+    await request('GET', 'products/' + extra, null, undefined, 404)
+  })
+  await t.test('restocking a sold-out product republishes it', async () => {
+    await buy(20, 201)
+    await request('PATCH', path, farmer, { quantityKg: 3 })
+    assert.equal((await request('GET', path)).data.quantityKg, 3)
+  })
+})

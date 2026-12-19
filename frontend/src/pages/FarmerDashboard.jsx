@@ -159,6 +159,16 @@ function FarmerOrders({ onStockChange }) {
   )
 }
 
+async function fetchListings() {
+  const first = await productApi.mine({ limit: 50 })
+  const listings = [...first.data]
+  for (let page = 2; page <= first.pagination.pages; page += 1) {
+    const response = await productApi.mine({ page, limit: 50 })
+    listings.push(...response.data)
+  }
+  return listings
+}
+
 export default function FarmerDashboard() {
   const [showOrders, setShowOrders] = useState(false)
   const [form, setForm] = useState(initialForm)
@@ -170,20 +180,12 @@ export default function FarmerDashboard() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  let user = null
-  try {
-    user = JSON.parse(localStorage.getItem('km_user') || 'null')
-  } catch {
-    user = null
-  }
-
   async function loadProducts() {
     setLoading(true)
     setError('')
 
     try {
-      const result = await productApi.mine({ limit: 50 })
-      setProducts(result.data || [])
+      setProducts(await fetchListings())
     } catch (err) {
       setError(err.message || 'Products load nahi ho paaye.')
     } finally {
@@ -192,7 +194,12 @@ export default function FarmerDashboard() {
   }
 
   useEffect(() => {
-    loadProducts()
+    let active = true
+    fetchListings()
+      .then(data => { if (active) setProducts(data) })
+      .catch(err => { if (active) setError(err.message || 'Products load nahi ho paaye.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [])
 
   function handleChange(event) {
@@ -208,6 +215,7 @@ export default function FarmerDashboard() {
     setMessage('')
 
     setForm({
+      expectedUpdatedAt: product.updatedAt,
       name: product.name || '',
       description: product.description || '',
       category: product.category || 'Other',
@@ -241,7 +249,7 @@ export default function FarmerDashboard() {
         ...form,
         pricePerKg: Number(form.pricePerKg),
         quantityKg: Number(form.quantityKg),
-        harvestDate: form.harvestDate || undefined,
+        harvestDate: form.harvestDate || (editingId ? null : undefined),
       }
 
       const result = editingId
@@ -257,6 +265,10 @@ export default function FarmerDashboard() {
       setForm(initialForm)
       await loadProducts()
     } catch (err) {
+      if (err.status === 409) {
+        cancelEdit()
+        await loadProducts()
+      }
       setError(err.message || 'Product save nahi ho paaya.')
     } finally {
       setSaving(false)
@@ -320,28 +332,6 @@ export default function FarmerDashboard() {
     } finally {
       setActionId(null)
     }
-  }
-
-  if (!user || user.role !== 'farmer') {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-        <main className="mx-auto max-w-3xl px-6 py-16">
-          <h1 className="text-2xl font-bold text-red-700">
-            Farmer account required
-          </h1>
-          <p className="mt-3 text-gray-600">
-            Product manage karne ke liye Farmer account se login karein.
-          </p>
-          <Link
-            to="/login"
-            className="mt-5 inline-block rounded-lg bg-green-700 px-5 py-3 text-white"
-          >
-            Login
-          </Link>
-        </main>
-      </div>
-    )
   }
 
   return (
