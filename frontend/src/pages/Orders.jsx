@@ -87,7 +87,7 @@ function Orders() {
                     🌾
                   </div>
 
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-sm text-gray-500">Order ID</p>
@@ -153,7 +153,7 @@ function Orders() {
                   </div>
 
                   <Link
-                    to="/order-tracking"
+                    to={`/order-tracking?id=${order._id}`}
                     className="rounded-lg border border-green-600 px-5 py-3 text-center font-semibold text-green-700 transition hover:bg-green-50"
                   >
                     Track Order
