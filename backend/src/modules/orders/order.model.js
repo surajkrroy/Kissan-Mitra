@@ -1,0 +1,18 @@
+const mongoose = require("mongoose");
+const orderItemSchema = new mongoose.Schema({
+  product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+  farmer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  name: { type: String, required: true },
+  pricePerKg: { type: Number, required: true, min: 0 },
+  quantityKg: { type: Number, required: true, min: 0.01 },
+  lineTotal: { type: Number, required: true, min: 0 },
+}, { _id: false });
+const orderSchema = new mongoose.Schema({
+  buyer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  items: { type: [orderItemSchema], validate: v => v.length > 0 },
+  totalAmount: { type: Number, required: true, min: 0 },
+  deliveryAddress: { type: String, required: true, trim: true, maxlength: 500 },
+  status: { type: String, enum: ["placed", "accepted", "packed", "shipped", "delivered", "cancelled"], default: "placed", index: true },
+  statusHistory: [{ status: String, at: { type: Date, default: Date.now }, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" } }],
+}, { timestamps: true, versionKey: false });
+module.exports = mongoose.model("Order", orderSchema);

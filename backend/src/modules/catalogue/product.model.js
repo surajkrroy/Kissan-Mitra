@@ -1,0 +1,15 @@
+const mongoose = require("mongoose");
+const productSchema = new mongoose.Schema({
+  farmer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  name: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
+  description: { type: String, trim: true, maxlength: 2000, default: "" },
+  category: { type: String, required: true, trim: true, maxlength: 60 },
+  pricePerKg: { type: Number, required: true, min: 0.01 },
+  quantityKg: { type: Number, required: true, min: 0 },
+  location: { type: String, required: true, trim: true, maxlength: 160 },
+  harvestDate: { type: Date },
+  imageUrl: { type: String, trim: true, maxlength: 1000, default: "" },
+  status: { type: String, enum: ["active", "sold_out", "hidden"], default: "active", index: true },
+}, { timestamps: true, versionKey: false });
+productSchema.index({ name: "text", category: "text", location: "text" });
+module.exports = mongoose.model("Product", productSchema);

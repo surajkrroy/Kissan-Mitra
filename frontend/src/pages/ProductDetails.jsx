@@ -1,304 +1,303 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
-
-const products = {
-  1: {
-    name: 'Rice',
-    emoji: '🌾',
-    price: '₹45 / kg',
-    quantity: '500 kg',
-    farmer: 'Ramesh Kumar',
-    location: 'Ranchi, Jharkhand',
-    category: 'Grains',
-    description:
-      'Fresh quality rice directly supplied by the farmer. Suitable for household and bulk requirements.',
-  },
-  2: {
-    name: 'Wheat',
-    emoji: '🌾',
-    price: '₹32 / kg',
-    quantity: '800 kg',
-    farmer: 'Suresh Kumar',
-    location: 'Hazaribagh, Jharkhand',
-    category: 'Grains',
-    description:
-      'Good quality wheat harvested from the farm and available for direct purchase.',
-  },
-  3: {
-    name: 'Potato',
-    emoji: '🥔',
-    price: '₹28 / kg',
-    quantity: '1000 kg',
-    farmer: 'Mohan Singh',
-    location: 'Jamshedpur, Jharkhand',
-    category: 'Vegetables',
-    description:
-      'Fresh farm potatoes available for household and bulk buyers.',
-  },
-  4: {
-    name: 'Tomato',
-    emoji: '🍅',
-    price: '₹35 / kg',
-    quantity: '400 kg',
-    farmer: 'Amit Kumar',
-    location: 'Ranchi, Jharkhand',
-    category: 'Vegetables',
-    description:
-      'Fresh tomatoes directly from the farm with good quality and freshness.',
-  },
-}
+import { productApi } from '../services/apiClient'
 
 function ProductDetails() {
   const { id } = useParams()
   const navigate = useNavigate()
 
-  const product = products[id]
+  const [product, setProduct] = useState(null)
+  const [quantity, setQuantity] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  if (!product) {
+  useEffect(() => {
+    let active = true
+
+    setLoading(true)
+    setError('')
+    setProduct(null)
+
+    productApi
+      .get(id)
+      .then((response) => {
+        if (active) {
+          setProduct(response.data)
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message || 'Product load nahi hua.')
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [id])
+
+  function addToCart(goToCheckout = false) {
+    if (!product) return
+
+    setError('')
+
+    const stock = Number(product.quantityKg)
+    const selectedQuantity = Number(quantity)
+
+    if (product.status !== 'active' || stock <= 0) {
+      setError('Ye product abhi available nahi hai.')
+      return
+    }
+
+    if (
+      !Number.isFinite(selectedQuantity) ||
+      selectedQuantity < 1 ||
+      !Number.isInteger(selectedQuantity)
+    ) {
+      setError('Valid quantity select karo.')
+      return
+    }
+
+    try {
+      const existingCart = JSON.parse(
+        localStorage.getItem('cart') || '[]'
+      )
+
+      if (!Array.isArray(existingCart)) {
+        throw new Error('Cart data invalid hai.')
+      }
+
+      const existingItem = existingCart.find(
+        (item) => String(item.id) === String(product._id)
+      )
+
+      const newQuantity =
+        Number(existingItem?.quantity || 0) + selectedQuantity
+
+      if (newQuantity > stock) {
+        setError(`Is product ka available stock ${stock} kg hai.`)
+        return
+      }
+
+      const cartItem = {
+        id: String(product._id),
+        name: product.name,
+        price: Number(product.pricePerKg),
+        quantity: newQuantity,
+        stock,
+        quantityKg: stock,
+        farmer: product.farmer?.name || 'Registered Farmer',
+        location: product.location,
+        category: product.category,
+        imageUrl: product.imageUrl || '',
+      }
+
+      const updatedCart = existingItem
+        ? existingCart.map((item) =>
+            String(item.id) === String(product._id)
+              ? cartItem
+              : item
+          )
+        : [...existingCart, cartItem]
+
+      localStorage.setItem('cart', JSON.stringify(updatedCart))
+
+      if (goToCheckout) {
+        navigate('/checkout')
+      } else {
+        navigate('/cart')
+      }
+    } catch (err) {
+      setError(err.message || 'Cart update nahi ho paya.')
+    }
+  }
+
+  if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-
-        <div className="max-w-4xl mx-auto px-6 py-20 text-center">
-
-          <div className="text-7xl">
-            🔍
-          </div>
-
-          <h1 className="mt-6 text-3xl font-bold text-gray-900">
-            Product Not Found
-          </h1>
-
-          <p className="mt-3 text-gray-500">
-            The product you are looking for does not exist.
-          </p>
-
-          <Link
-            to="/marketplace"
-            className="inline-block mt-6 px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700"
-          >
-            Back to Marketplace
-          </Link>
-
-        </div>
-
-      </div>
+      <main className="p-10 text-center">
+        Product load ho raha hai...
+      </main>
     )
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-
-      {/* ================= PRODUCT DETAILS ================= */}
-      <section className="max-w-7xl mx-auto px-6 py-12">
-
-        {/* Back Button */}
+  if (error && !product) {
+    return (
+      <main className="p-10 text-center">
+        <p className="text-red-600">{error}</p>
         <Link
           to="/marketplace"
-          className="inline-flex items-center text-green-700 font-semibold hover:text-green-800"
+          className="mt-4 inline-block text-green-700 underline"
+        >
+          Back to Marketplace
+        </Link>
+      </main>
+    )
+  }
+
+  if (!product) return null
+
+  const stock = Number(product.quantityKg) || 0
+  const price = Number(product.pricePerKg) || 0
+  const unavailable = product.status !== 'active' || stock <= 0
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <section className="mx-auto max-w-7xl px-6 py-12">
+        <Link
+          to="/marketplace"
+          className="font-semibold text-green-700 hover:text-green-800"
         >
           ← Back to Marketplace
         </Link>
 
-
-        <div className="mt-8 grid md:grid-cols-2 gap-10">
-
-          {/* ================= PRODUCT IMAGE ================= */}
-          <div className="bg-white rounded-3xl shadow-sm p-8">
-
-            <div className="h-[450px] rounded-2xl bg-green-50 flex items-center justify-center">
-
-              <span className="text-[150px]">
-                {product.emoji}
-              </span>
-
+        <div className="mt-8 grid gap-10 md:grid-cols-2">
+          <div className="rounded-3xl bg-white p-8 shadow-sm">
+            <div className="flex h-[450px] items-center justify-center overflow-hidden rounded-2xl bg-green-50">
+              {product.imageUrl ? (
+                <img
+                  src={product.imageUrl}
+                  alt={product.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-[150px]">🌾</span>
+              )}
             </div>
-
           </div>
 
-
-          {/* ================= PRODUCT INFORMATION ================= */}
-          <div className="bg-white rounded-3xl shadow-sm p-8">
-
+          <div className="rounded-3xl bg-white p-8 shadow-sm">
             <div className="flex items-center justify-between">
-
-              <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-sm font-semibold">
+              <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700">
                 {product.category}
               </span>
 
-              <span className="text-green-600 text-sm font-semibold">
-                ✓ Available
+              <span className="text-sm font-semibold text-green-600">
+                {unavailable ? 'Unavailable' : '✓ Available'}
               </span>
-
             </div>
-
 
             <h1 className="mt-5 text-4xl font-bold text-gray-900">
               {product.name}
             </h1>
 
-
             <p className="mt-4 text-3xl font-bold text-green-700">
-              {product.price}
+              ₹{price.toFixed(2)} / kg
             </p>
 
-
-            {/* Quantity */}
-            <div className="mt-8 p-5 rounded-xl bg-gray-50">
-
+            <div className="mt-8 rounded-xl bg-gray-50 p-5">
               <p className="text-sm text-gray-500">
                 Available Quantity
               </p>
-
-              <p className="mt-1 text-xl font-bold text-gray-900">
-                {product.quantity}
+              <p className="mt-1 text-xl font-bold">
+                {stock} kg
               </p>
-
             </div>
 
-
-            {/* Farmer Information */}
             <div className="mt-6">
-
-              <h2 className="text-lg font-bold text-gray-900">
+              <h2 className="text-lg font-bold">
                 Farmer Information
               </h2>
-
-              <div className="mt-4 space-y-3">
-
-                <p className="text-gray-700">
-                  👨‍🌾 <span className="font-semibold">
-                    {product.farmer}
-                  </span>
-                </p>
-
-                <p className="text-gray-600">
-                  📍 {product.location}
-                </p>
-
-              </div>
-
+              <p className="mt-3 text-gray-700">
+                Farmer: {product.farmer?.name || 'Registered Farmer'}
+              </p>
+              <p className="mt-2 text-gray-600">
+                Location: {product.location}
+              </p>
             </div>
 
-
-            {/* Description */}
             <div className="mt-6">
-
-              <h2 className="text-lg font-bold text-gray-900">
+              <h2 className="text-lg font-bold">
                 About This Product
               </h2>
-
-              <p className="mt-2 text-gray-600 leading-relaxed">
-                {product.description}
+              <p className="mt-2 leading-relaxed text-gray-600">
+                {product.description ||
+                  'Fresh crop directly from the farmer.'}
               </p>
-
             </div>
 
-
-            {/* Quantity Selector */}
             <div className="mt-8">
-
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                Quantity
+              <label className="mb-2 block text-sm font-semibold text-gray-700">
+                Quantity (kg)
               </label>
 
               <div className="flex items-center gap-3">
-
-                <button className="w-10 h-10 border border-gray-300 rounded-lg text-xl">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQuantity((q) => Math.max(1, q - 1))
+                  }
+                  disabled={quantity <= 1}
+                  className="h-10 w-10 rounded-lg border disabled:opacity-40"
+                >
                   −
                 </button>
 
-                <div className="w-20 h-10 border border-gray-300 rounded-lg flex items-center justify-center font-semibold">
-                  1 kg
-                </div>
+                <span className="min-w-20 text-center font-semibold">
+                  {quantity} kg
+                </span>
 
-                <button className="w-10 h-10 border border-gray-300 rounded-lg text-xl">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQuantity((q) => Math.min(stock, q + 1))
+                  }
+                  disabled={quantity >= stock}
+                  className="h-10 w-10 rounded-lg border disabled:opacity-40"
+                >
                   +
                 </button>
-
               </div>
 
+              <p className="mt-3 text-lg font-bold text-green-700">
+                Subtotal: ₹{(price * quantity).toFixed(2)}
+              </p>
             </div>
 
+            {error && (
+              <p role="alert" className="mt-4 text-sm text-red-600">
+                {error}
+              </p>
+            )}
 
-            {/* Action Buttons */}
-            <div className="mt-8 grid sm:grid-cols-2 gap-4">
-
-            <button
-  onClick={() => {
-    const existingCart =
-      JSON.parse(localStorage.getItem('cart')) || []
-
-    const existingProduct = existingCart.find(
-      (item) => item.id === product.id
-    )
-
-    let updatedCart
-
-    if (existingProduct) {
-      updatedCart = existingCart.map((item) =>
-        item.id === product.id
-          ? {
-              ...item,
-              quantity: item.quantity + 1,
-            }
-          : item
-      )
-    } else {
-      updatedCart = [
-        ...existingCart,
-        {
-          ...product,
-          id: Number(id),
-          price: Number(product.price.replace('₹', '').replace(' / kg', '')),
-          quantity: 1,
-        },
-      ]
-    }
-
-    localStorage.setItem('cart', JSON.stringify(updatedCart))
-
-    navigate('/cart')
-  }}
-  className="px-6 py-3 border border-green-600 text-green-700 rounded-lg font-semibold hover:bg-green-50 transition"
->
-  Add to Cart
-</button>
-
-
-
-              <button className="px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition">
-                Buy Now
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => addToCart(false)}
+                disabled={unavailable}
+                className="rounded-lg border border-green-600 px-6 py-3 font-semibold text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Add to Cart
               </button>
 
+              <button
+                type="button"
+                onClick={() => addToCart(true)}
+                disabled={unavailable}
+                className="rounded-lg bg-green-600 px-6 py-3 font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Buy Now
+              </button>
             </div>
-
           </div>
-
         </div>
-
       </section>
 
-
-      {/* ================= FOOTER ================= */}
-      <footer className="bg-gray-900 text-white py-8">
-
-        <div className="max-w-7xl mx-auto px-6 text-center">
-
+      <footer className="bg-gray-900 py-8 text-white">
+        <div className="mx-auto max-w-7xl px-6 text-center">
           <h2 className="text-xl font-bold text-green-400">
             Kissan Mitra
           </h2>
-
           <p className="mt-2 text-gray-400">
             Connecting farmers directly with buyers.
           </p>
-
-          <p className="mt-5 text-gray-500 text-sm">
+          <p className="mt-5 text-sm text-gray-500">
             © 2026 Kissan Mitra. All rights reserved.
           </p>
-
         </div>
-
       </footer>
-
     </div>
   )
 }

@@ -1,0 +1,377 @@
+
+const router = require("express").Router();
+const mongoose = require("mongoose");
+const { authenticate, allowRoles } = require("../../middleware/auth");
+const asyncHandler = require("../../utils/asyncHandler");
+const Product = require("./product.model");
+
+const escapeRegex = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const validId = (id) => mongoose.isValidObjectId(id);
+
+const editableFields = [
+  "name",
+  "description",
+  "category",
+  "pricePerKg",
+  "quantityKg",
+  "location",
+  "harvestDate",
+  "imageUrl",
+];
+
+function validateProductInput(body, partial = false) {
+  const stringLimits = {
+    name: 100,
+    description: 2000,
+    category: 60,
+    location: 160,
+    imageUrl: 1000,
+  };
+
+  for (const [field, maxLength] of Object.entries(stringLimits)) {
+    if (!Object.hasOwn(body, field)) continue;
+    if (typeof body[field] !== "string") {
+      return `${field} must be text`;
+    }
+    if (body[field].length > maxLength) {
+      return `${field} is too long`;
+    }
+    if (
+      ["name", "category", "location"].includes(field) &&
+      !body[field].trim()
+    ) {
+      return `${field} is required`;
+    }
+  }
+
+  if (!partial) {
+    for (const field of ["name", "category", "location"]) {
+      if (typeof body[field] !== "string" || !body[field].trim()) {
+        return `${field} is required`;
+      }
+    }
+  }
+
+  if (Object.hasOwn(body, "name") && body.name.trim().length < 2) {
+    return "Name must contain at least 2 characters";
+  }
+
+  for (const field of ["pricePerKg", "quantityKg"]) {
+    if (!Object.hasOwn(body, field)) {
+      if (!partial) return `${field} is required`;
+      continue;
+    }
+
+    const value = Number(body[field]);
+    if (body[field] === "" || !Number.isFinite(value) || value <= 0) {
+      return `${field} must be a positive number`;
+    }
+  }
+
+  if (Object.hasOwn(body, "harvestDate") && body.harvestDate) {
+    if (Number.isNaN(Date.parse(body.harvestDate))) {
+      return "Invalid harvest date";
+    }
+  }
+
+  if (Object.hasOwn(body, "imageUrl") && body.imageUrl) {
+    try {
+      const url = new URL(body.imageUrl);
+      if (!["http:", "https:"].includes(url.protocol)) {
+        return "Image URL must use HTTP or HTTPS";
+      }
+    } catch {
+      return "Invalid image URL";
+    }
+  }
+
+  return null;
+}
+
+// Public marketplace: active products with available stock.
+router.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(
+      50,
+      Math.max(1, Number.parseInt(req.query.limit, 10) || 12)
+    );
+
+    const filter = {
+      status: "active",
+      quantityKg: { $gt: 0 },
+    };
+
+    if (req.query.category) {
+      filter.category = String(req.query.category).slice(0, 60);
+    }
+
+    if (req.query.location) {
+      const location = String(req.query.location).slice(0, 80);
+      filter.location = {
+        $regex: escapeRegex(location),
+        $options: "i",
+      };
+    }
+
+    if (req.query.search) {
+      filter.$text = {
+        $search: String(req.query.search).slice(0, 100),
+      };
+    }
+
+    const [items, total] = await Promise.all([
+      Product.find(filter)
+        .populate("farmer", "name address")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments(filter),
+    ]);
+
+    res.json({
+      success: true,
+      data: items,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+      },
+    });
+  })
+);
+
+// Farmer's own products, including hidden and sold-out listings.
+router.get(
+  "/mine",
+  authenticate,
+  allowRoles("farmer"),
+  asyncHandler(async (req, res) => {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(
+      50,
+      Math.max(1, Number.parseInt(req.query.limit, 10) || 12)
+    );
+
+    const filter = { farmer: req.user.id };
+
+    const [items, total] = await Promise.all([
+      Product.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments(filter),
+    ]);
+
+    res.json({
+      success: true,
+      data: items,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+      },
+    });
+  })
+);
+
+// Public product details: active products only.
+router.get(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    if (!validId(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    const item = await Product.findOne({
+      _id: req.params.id,
+      status: "active",
+    }).populate("farmer", "name address");
+
+    if (!item) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    res.json({ success: true, data: item });
+  })
+);
+
+// Create a product.
+router.post(
+  "/",
+  authenticate,
+  allowRoles("farmer"),
+  asyncHandler(async (req, res) => {
+    const error = validateProductInput(req.body);
+
+    if (error) {
+      return res.status(422).json({ success: false, message: error });
+    }
+
+    const data = await Product.create({
+      farmer: req.user.id,
+      name: req.body.name.trim(),
+      description: req.body.description || "",
+      category: req.body.category.trim(),
+      pricePerKg: Number(req.body.pricePerKg),
+      quantityKg: Number(req.body.quantityKg),
+      location: req.body.location.trim(),
+      harvestDate: req.body.harvestDate || undefined,
+      imageUrl: req.body.imageUrl || "",
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Product listed",
+      data,
+    });
+  })
+);
+
+// Edit a product or change its visibility.
+router.patch(
+  "/:id",
+  authenticate,
+  allowRoles("farmer", "admin"),
+  asyncHandler(async (req, res) => {
+    if (!validId(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    const product = await Product.findById(req.params.id);
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    if (
+      req.user.role !== "admin" &&
+      product.farmer.toString() !== req.user.id
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can update only your own products",
+      });
+    }
+
+    const allowedKeys = [...editableFields, "status"];
+    const unknownKeys = Object.keys(req.body).filter(
+      (key) => !allowedKeys.includes(key)
+    );
+
+    if (unknownKeys.length) {
+      return res.status(422).json({
+        success: false,
+        message: `Unsupported fields: ${unknownKeys.join(", ")}`,
+      });
+    }
+
+    const error = validateProductInput(req.body, true);
+
+    if (error) {
+      return res.status(422).json({ success: false, message: error });
+    }
+
+    if (
+      Object.hasOwn(req.body, "status") &&
+      !["active", "hidden", "sold_out"].includes(req.body.status)
+    ) {
+      return res.status(422).json({
+        success: false,
+        message: "Invalid status",
+      });
+    }
+
+    for (const field of editableFields) {
+      if (!Object.hasOwn(req.body, field)) continue;
+
+      let value = req.body[field];
+
+      if (["pricePerKg", "quantityKg"].includes(field)) {
+        value = Number(value);
+      } else if (
+        ["name", "category", "location"].includes(field)
+      ) {
+        value = value.trim();
+      } else if (field === "harvestDate" && !value) {
+        value = undefined;
+      }
+
+      product[field] = value;
+    }
+
+    if (Object.hasOwn(req.body, "status")) {
+      product.status = req.body.status;
+    }
+
+    await product.save();
+
+    res.json({
+      success: true,
+      message: "Product updated",
+      data: product,
+    });
+  })
+);
+
+// Delete a product.
+router.delete(
+  "/:id",
+  authenticate,
+  allowRoles("farmer", "admin"),
+  asyncHandler(async (req, res) => {
+    if (!validId(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    const product = await Product.findById(req.params.id);
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    if (
+      req.user.role !== "admin" &&
+      product.farmer.toString() !== req.user.id
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can delete only your own products",
+      });
+    }
+
+    await product.deleteOne();
+
+    res.json({
+      success: true,
+      message: "Product deleted",
+    });
+  })
+);
+
+module.exports = router;

@@ -1,23 +1,47 @@
+
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { orderApi } from '../services/apiClient'
 
 function Orders() {
-  const orders = [
-    {
-      id: 'KM1001',
-      product: 'Rice',
-      quantity: '1 kg',
-      price: '₹45',
-      farmer: 'Ramesh Kumar',
-      location: 'Ranchi, Jharkhand',
-      status: 'Order Placed',
-      emoji: '🌾',
-    },
-  ]
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    orderApi
+      .mine()
+      .then((response) => {
+        if (active) setOrders(response.data || [])
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Orders load nahi ho sake.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const statusLabel = (status) =>
+    ({
+      placed: 'Order Placed',
+      accepted: 'Accepted',
+      packed: 'Packed',
+      shipped: 'Shipped',
+      delivered: 'Delivered',
+      cancelled: 'Cancelled',
+    })[status] || status
 
   return (
     <div className="min-h-screen bg-gray-50">
       <section className="bg-green-700 text-white">
-        <div className="max-w-7xl mx-auto px-6 py-12">
+        <div className="mx-auto max-w-7xl px-6 py-12">
           <h1 className="text-4xl font-bold">My Orders</h1>
           <p className="mt-2 text-green-100">
             Track and manage your Kissan Mitra orders.
@@ -25,22 +49,28 @@ function Orders() {
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-6 py-10">
-        {orders.length === 0 ? (
-          <div className="bg-white rounded-2xl shadow-sm p-12 text-center">
+      <section className="mx-auto max-w-7xl px-6 py-10">
+        {loading ? (
+          <p className="py-12 text-center">Orders load ho rahe hain...</p>
+        ) : error ? (
+          <div className="rounded-xl bg-white p-8 text-center">
+            <p className="text-red-600">{error}</p>
+            <p className="mt-2 text-sm text-gray-500">
+              Login aur backend connection check karo.
+            </p>
+          </div>
+        ) : orders.length === 0 ? (
+          <div className="rounded-2xl bg-white p-12 text-center shadow-sm">
             <div className="text-7xl">📦</div>
-
             <h2 className="mt-6 text-3xl font-bold text-gray-900">
               No Orders Yet
             </h2>
-
             <p className="mt-3 text-gray-500">
               Your placed orders will appear here.
             </p>
-
             <Link
               to="/marketplace"
-              className="inline-block mt-6 px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700"
+              className="mt-6 inline-block rounded-lg bg-green-600 px-6 py-3 font-semibold text-white hover:bg-green-700"
             >
               Explore Marketplace
             </Link>
@@ -48,105 +78,100 @@ function Orders() {
         ) : (
           <div className="space-y-6">
             {orders.map((order) => (
-              <div
-                key={order.id}
-                className="bg-white rounded-2xl shadow-sm p-6"
+              <article
+                key={order._id}
+                className="rounded-2xl bg-white p-6 shadow-sm"
               >
-                <div className="flex flex-col lg:flex-row lg:items-center gap-6">
-
-                  <div className="w-24 h-24 bg-green-50 rounded-xl flex items-center justify-center">
-                    <span className="text-5xl">
-                      {order.emoji}
-                    </span>
+                <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-green-50 text-5xl">
+                    🌾
                   </div>
 
                   <div className="flex-1">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <p className="text-sm text-gray-500">
-                          Order ID
-                        </p>
-
+                        <p className="text-sm text-gray-500">Order ID</p>
                         <h2 className="text-xl font-bold text-gray-900">
-                          #{order.id}
+                          #{order._id.slice(-6).toUpperCase()}
                         </h2>
                       </div>
 
-                      <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-sm font-semibold w-fit">
-                        ✓ {order.status}
+                      <span className="w-fit rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700">
+                        {statusLabel(order.status)}
                       </span>
                     </div>
 
-                    <div className="mt-5 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="mt-5 space-y-4">
+                      {order.items?.map((item, index) => (
+                        <div
+                          key={`${order._id}-${index}`}
+                          className="grid gap-4 border-b pb-4 sm:grid-cols-2 lg:grid-cols-4"
+                        >
+                          <div>
+                            <p className="text-sm text-gray-500">Product</p>
+                            <p className="mt-1 font-semibold">{item.name}</p>
+                          </div>
 
-                      <div>
-                        <p className="text-sm text-gray-500">
-                          Product
-                        </p>
-                        <p className="mt-1 font-semibold text-gray-900">
-                          {order.product}
-                        </p>
-                      </div>
+                          <div>
+                            <p className="text-sm text-gray-500">Quantity</p>
+                            <p className="mt-1 font-semibold">
+                              {item.quantityKg} kg
+                            </p>
+                          </div>
 
-                      <div>
-                        <p className="text-sm text-gray-500">
-                          Quantity
-                        </p>
-                        <p className="mt-1 font-semibold text-gray-900">
-                          {order.quantity}
-                        </p>
-                      </div>
+                          <div>
+                            <p className="text-sm text-gray-500">Price/kg</p>
+                            <p className="mt-1 font-semibold">
+                              ₹{Number(item.pricePerKg).toFixed(2)}
+                            </p>
+                          </div>
 
-                      <div>
-                        <p className="text-sm text-gray-500">
-                          Total
-                        </p>
-                        <p className="mt-1 font-semibold text-green-700">
-                          {order.price}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-sm text-gray-500">
-                          Farmer
-                        </p>
-                        <p className="mt-1 font-semibold text-gray-900">
-                          {order.farmer}
-                        </p>
-                      </div>
-
+                          <div>
+                            <p className="text-sm text-gray-500">Item Total</p>
+                            <p className="mt-1 font-semibold text-green-700">
+                              ₹{Number(item.lineTotal).toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
                     </div>
 
-                    <p className="mt-4 text-sm text-gray-500">
-                      📍 {order.location}
+                    <p className="mt-4 font-bold text-green-700">
+                      Order Total: ₹{Number(order.totalAmount).toFixed(2)}
+                    </p>
+
+                    <p className="mt-2 text-sm text-gray-500">
+                      Delivery address: {order.deliveryAddress}
+                    </p>
+
+                    <p className="mt-2 text-sm text-gray-500">
+                      Ordered on:{' '}
+                      {order.createdAt
+                        ? new Date(order.createdAt).toLocaleDateString('en-IN')
+                        : 'N/A'}
                     </p>
                   </div>
 
                   <Link
                     to="/order-tracking"
-                    className="px-5 py-3 border border-green-600 text-green-700 rounded-lg font-semibold hover:bg-green-50 transition text-center"
+                    className="rounded-lg border border-green-600 px-5 py-3 text-center font-semibold text-green-700 transition hover:bg-green-50"
                   >
                     Track Order
                   </Link>
-
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
       </section>
 
-      <footer className="bg-gray-900 text-white py-8">
-        <div className="max-w-7xl mx-auto px-6 text-center">
-          <h2 className="text-xl font-bold text-green-400">
-            Kissan Mitra
-          </h2>
-
+      <footer className="bg-gray-900 py-8 text-white">
+        <div className="mx-auto max-w-7xl px-6 text-center">
+          <h2 className="text-xl font-bold text-green-400">Kissan Mitra</h2>
           <p className="mt-2 text-gray-400">
             Connecting farmers directly with buyers.
           </p>
-
-          <p className="mt-5 text-gray-500 text-sm">
+          <p className="mt-5 text-sm text-gray-500">
             © 2026 Kissan Mitra. All rights reserved.
           </p>
         </div>

@@ -1,5 +1,5 @@
 
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Home from './pages/Home'
 import Marketplace from './pages/Marketplace'
@@ -8,6 +8,9 @@ import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import Orders from './pages/Orders'
 import OrderTracking from './pages/OrderTracking'
+import Login from './pages/Login'
+import Register from './pages/Register'
+import FarmerDashboard from './pages/FarmerDashboard'
 
 function MandiPrices() {
   return (
@@ -45,32 +48,10 @@ function About() {
   )
 }
 
-function Login() {
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
 
-      <div className="max-w-md mx-auto px-6 py-16">
-        <h1 className="text-3xl font-bold text-green-700 text-center">
-          Login
-        </h1>
-      </div>
-    </div>
-  )
-}
 
-function Register() {
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-
-      <div className="max-w-md mx-auto px-6 py-16">
-        <h1 className="text-3xl font-bold text-green-700 text-center">
-          Create Account
-        </h1>
-      </div>
-    </div>
-  )
+function NotFound() {
+  return <div className="min-h-screen bg-gray-50"><Navbar /><main className="mx-auto max-w-3xl px-6 py-20 text-center"><h1 className="text-3xl font-bold">Page not found</h1><Link className="mt-5 inline-block text-green-700 underline" to="/">Return home</Link></main></div>
 }
 
 function App() {
@@ -147,6 +128,9 @@ function App() {
         <Route path="/login" element={<Login />} />
 
         <Route path="/register" element={<Register />} />
+
+        <Route path="/farmer/dashboard" element={<FarmerDashboard />} />
+        <Route path="*" element={<NotFound />} />
 
       </Routes>
     </BrowserRouter>
