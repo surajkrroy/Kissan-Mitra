@@ -1,3 +1,14 @@
+import { createContext } from 'react'
+
+export const SessionContext = createContext({ user: null })
+
+export function clearSession({ explicit = false } = {}) {
+  localStorage.removeItem('km_token')
+  localStorage.removeItem('km_user')
+  if (explicit) window.location.replace('/login')
+  else window.dispatchEvent(new Event('km:logout'))
+}
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1'
 export async function apiRequest(path, options = {}) {
   const token = localStorage.getItem('km_token')
@@ -11,6 +22,10 @@ export async function apiRequest(path, options = {}) {
   })
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
+    if (response.status === 401 && token && token === localStorage.getItem('km_token')
+      && path !== '/auth/login' && path !== '/auth/register') {
+      clearSession()
+    }
     const error = new Error(payload.message || `Request failed (${response.status})`)
     error.status = response.status
     throw error

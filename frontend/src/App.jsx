@@ -1,5 +1,7 @@
 
-import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
+import { useContext, useEffect, useState } from 'react'
+import { authApi, clearSession, SessionContext } from './services/apiClient'
+import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Home from './pages/Home'
 import Marketplace from './pages/Marketplace'
@@ -54,86 +56,126 @@ function NotFound() {
   return <div className="min-h-screen bg-gray-50"><Navbar /><main className="mx-auto max-w-3xl px-6 py-20 text-center"><h1 className="text-3xl font-bold">Page not found</h1><Link className="mt-5 inline-block text-green-700 underline" to="/">Return home</Link></main></div>
 }
 
+const permissions = {
+  '/checkout': ['buyer'],
+  '/orders': ['buyer', 'admin'],
+  '/order-tracking': ['buyer', 'admin'],
+  '/farmer/dashboard': ['farmer'],
+}
+
+function landing(role) {
+  if (role === 'farmer') return '/farmer/dashboard'
+  if (role === 'admin') return '/orders'
+  return '/marketplace'
+}
+
+function Protected({ path, children }) {
+  const { user, failed } = useContext(SessionContext)
+  const { search } = useLocation()
+  if (failed) {
+    return (
+      <main className="p-8 text-center">
+        <p role="alert">Session verify nahi ho paaya. Connection check karein.</p>
+        <button className="mt-4 text-green-800 underline" onClick={() => window.location.reload()}>Retry</button>
+        <button className="ml-4 text-green-800 underline" onClick={() => clearSession({ explicit: true })}>Logout</button>
+      </main>
+    )
+  }
+  if (!user) return <Navigate replace to="/login" state={{ path, search }} />
+  if (!permissions[path].includes(user.role)) return <Navigate replace to={landing(user.role)} />
+  return children
+}
+
+function GuestOnly({ children }) {
+  const { user } = useContext(SessionContext)
+  const { state } = useLocation()
+  if (!user) return children
+  const allowed = Object.hasOwn(permissions, state?.path) && permissions[state.path].includes(user.role)
+  const to = allowed ? { pathname: state.path, search: state.search } : landing(user.role)
+  return <Navigate replace to={to} />
+}
+
 function App() {
+  const [session, setSession] = useState(() => ({
+    user: null, checking: !!localStorage.getItem('km_token'),
+  }))
+
+  function signIn({ token, user }) {
+    localStorage.setItem('km_user', JSON.stringify(user))
+    localStorage.setItem('km_token', token)
+    setSession({ user, token })
+  }
+
+  useEffect(() => {
+    let active = true
+    const token = localStorage.getItem('km_token')
+    const current = () => active && token === localStorage.getItem('km_token')
+    if (token) {
+      authApi.me().then(({ user }) => {
+        if (!current()) return
+        localStorage.setItem('km_user', JSON.stringify(user))
+        setSession({ user, token })
+      }).catch(() => {
+        if (current()) setSession({ user: null, failed: true })
+      })
+    } else {
+      localStorage.removeItem('km_user')
+    }
+
+    function logout() { setSession({ user: null }) }
+    function sync(event) {
+      if (event.key !== 'km_token' && event.key !== null) return
+      if (!localStorage.getItem('km_token')) window.location.replace('/login')
+      else window.location.reload()
+    }
+    window.addEventListener('km:logout', logout)
+    window.addEventListener('storage', sync)
+    return () => {
+      active = false
+      window.removeEventListener('km:logout', logout)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
+  useEffect(() => {
+    const token = session.token
+    if (!token) return
+    // The server verifies identity. The expiry claim only schedules local sign-out.
+    const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')
+    const expires = JSON.parse(atob(payload)).exp * 1000
+    function expire() {
+      if (localStorage.getItem('km_token') === token && Date.now() >= expires) clearSession()
+    }
+    const timer = setTimeout(expire, Math.max(0, expires - Date.now()) + 100)
+    window.addEventListener('focus', expire)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', expire)
+    }
+  }, [session.token])
+
+  if (session.checking) return <p role="status" className="p-8 text-center">Checking session…</p>
+
   return (
-    <BrowserRouter>
-      <Routes>
-
-        <Route path="/" element={<Home />} />
-
-        <Route
-          path="/marketplace"
-          element={
-            <>
-              <Navbar />
-              <Marketplace />
-            </>
-          }
-        />
-
-        <Route
-          path="/product/:id"
-          element={
-            <>
-              <Navbar />
-              <ProductDetails />
-            </>
-          }
-        />
-
-        <Route
-          path="/cart"
-          element={
-            <>
-              <Navbar />
-              <Cart />
-            </>
-          }
-        />
-
-        <Route
-            path="/orders"
-           element={
-              <>
-                  <Navbar />
-                  <Orders />
-              </>
-           }
-        />
-
-        <Route
-            path="/order-tracking"
-            element={
-              <>
-                 <Navbar />
-                 <OrderTracking />
-              </>
-           }
-         />
-
-        <Route
-           path="/checkout"
-           element={
-             <>
-                <Navbar />
-                <Checkout />
-             </>
-            }
-          />
-
-        <Route path="/mandi-prices" element={<MandiPrices />} />
-
-        <Route path="/about" element={<About />} />
-
-        <Route path="/login" element={<Login />} />
-
-        <Route path="/register" element={<Register />} />
-
-        <Route path="/farmer/dashboard" element={<FarmerDashboard />} />
-        <Route path="*" element={<NotFound />} />
-
-      </Routes>
-    </BrowserRouter>
+    <SessionContext.Provider value={{ ...session, signIn }}>
+      <BrowserRouter>
+        <Routes key={session.user?.id || 'guest'}>
+          <Route path="/" element={<><Navbar /><Home /></>} />
+          <Route path="/marketplace" element={<><Navbar /><Marketplace /></>} />
+          <Route path="/product/:id" element={<><Navbar /><ProductDetails /></>} />
+          <Route path="/cart" element={<><Navbar /><Cart /></>} />
+          <Route path="/mandi-prices" element={<MandiPrices />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+          <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+          <Route path="/orders" element={<Protected path="/orders"><Navbar /><Orders /></Protected>} />
+          <Route path="/order-tracking" element={<Protected path="/order-tracking"><Navbar /><OrderTracking /></Protected>} />
+          <Route path="/checkout" element={<Protected path="/checkout"><Navbar /><Checkout /></Protected>} />
+          <Route path="/farmer/dashboard" element={<Protected path="/farmer/dashboard"><FarmerDashboard /></Protected>} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
+    </SessionContext.Provider>
   )
 }
 
