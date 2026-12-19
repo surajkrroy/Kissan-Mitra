@@ -6,6 +6,24 @@ const Product = require("../catalogue/product.model");
 const Order = require("./order.model");
 router.use(authenticate);
 
+function totalFor(items) {
+  return Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
+}
+
+function farmerView(order, farmerId) {
+  const items = order.items.filter(item => String(item.farmer) === farmerId);
+  if (items.length === order.items.length) return order;
+
+  // Legacy mixed orders have one shared status. Only admins can change it.
+  return {
+    ...order,
+    items,
+    totalAmount: totalFor(items),
+    statusHistory: (order.statusHistory || []).map(({ status, at }) => ({ status, at })),
+    canUpdateStatus: false,
+  };
+}
+
 router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   const { items, deliveryAddress } = req.body;
   if (!Array.isArray(items) || !items.length || items.length > 30 || typeof deliveryAddress !== "string" || deliveryAddress.trim().length < 8) return res.status(422).json({ success: false, message: "Provide order items and a complete delivery address" });
@@ -15,45 +33,64 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     const key = String(item.productId); normalized.set(key, (normalized.get(key) || 0) + Number(item.quantityKg));
   }
   const session = await mongoose.startSession();
-  let order;
+  let orders;
   try {
-    await session.withTransaction(async () => {
-      const orderItems = [];
+    orders = await session.withTransaction(async () => {
+      const groups = new Map();
       for (const [productId, quantityKg] of normalized) {
         const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { new: true, session });
         if (!product) { const error = new Error("One or more products are unavailable or have insufficient stock"); error.statusCode = 409; throw error; }
         if (product.farmer.toString() === req.user.id) { const error = new Error("Farmers cannot order their own products"); error.statusCode = 403; throw error; }
-        
+
         if (product.quantityKg === 0) {
-  await Product.updateOne(
-    { _id: product._id },
-    { $set: { status: "sold_out" } },
-    { session }
-  );
-}
-        
-        orderItems.push({ product: product._id, farmer: product.farmer, name: product.name, pricePerKg: product.pricePerKg, quantityKg, lineTotal: Math.round(product.pricePerKg * quantityKg * 100) / 100 });
+          await Product.updateOne(
+            { _id: product._id },
+            { $set: { status: "sold_out" } },
+            { session }
+          );
+        }
+
+        const farmerId = String(product.farmer);
+        if (!groups.has(farmerId)) groups.set(farmerId, []);
+        groups.get(farmerId).push({ product: product._id, farmer: product.farmer, name: product.name, pricePerKg: product.pricePerKg, quantityKg, lineTotal: Math.round(product.pricePerKg * quantityKg * 100) / 100 });
       }
-      const totalAmount = Math.round(orderItems.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
-      [order] = await Order.create([{ buyer: req.user.id, items: orderItems, totalAmount, deliveryAddress: deliveryAddress.trim(), statusHistory: [{ status: "placed", by: req.user.id }] }], { session });
+      const documents = Array.from(groups.values(), items => ({
+        buyer: req.user.id,
+        items,
+        totalAmount: totalFor(items),
+        deliveryAddress: deliveryAddress.trim(),
+        statusHistory: [{ status: "placed", by: req.user.id }],
+      }));
+      return Order.create(documents, { session, ordered: true });
     });
   } finally { await session.endSession(); }
-  res.status(201).json({ success: true, message: "Order placed", data: order });
+  const single = orders.length === 1;
+  res.status(201).json({
+    success: true,
+    message: single ? "Order placed" : "Orders placed",
+    data: single ? orders[0] : orders,
+  });
 }));
 router.get("/mine", asyncHandler(async (req, res) => {
   let filter;
   if (req.user.role === "buyer") filter = { buyer: req.user.id };
   else if (req.user.role === "farmer") filter = { "items.farmer": req.user.id };
-  else filter = {};
+  else if (req.user.role === "admin") filter = {};
+  else return res.status(403).json({ success: false, message: "Access denied" });
   const orders = await Order.find(filter).populate("buyer", "name email").sort({ createdAt: -1 }).lean();
-  res.json({ success: true, data: orders });
+  const data = req.user.role === "farmer"
+    ? orders.map(order => farmerView(order, req.user.id))
+    : orders;
+  res.json({ success: true, data });
 }));
 router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (req, res) => {
   const allowedTransitions = { placed: ["accepted", "cancelled"], accepted: ["packed", "cancelled"], packed: ["shipped"], shipped: ["delivered"] };
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ success: false, message: "Order not found" });
-  const hasOwnItem = order.items.some(item => item.farmer.toString() === req.user.id);
-  if (req.user.role !== "admin" && !hasOwnItem) return res.status(403).json({ success: false, message: "You can manage only orders containing your products" });
+  if (req.user.role !== "admin" &&
+      !order.items.every(item => String(item.farmer) === req.user.id)) {
+    return res.status(403).json({ success: false, message: "You can manage only orders entirely from your farm" });
+  }
   const nextStatus = req.body.status;
   if (!allowedTransitions[order.status]?.includes(nextStatus)) return res.status(409).json({ success: false, message: `Cannot change order from ${order.status} to ${nextStatus}` });
   const session = await mongoose.startSession();
