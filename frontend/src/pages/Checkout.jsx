@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { cartKey, readCart } from '../services/cart'
+import { useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { orderApi } from '../services/apiClient'
+import { orderApi, SessionContext } from '../services/apiClient'
 
 function Checkout() {
-  const [cartItems, setCartItems] = useState([])
-  const [paymentMethod, setPaymentMethod] = useState('cod')
+  const { user } = useContext(SessionContext)
+  const key = cartKey(user)
+  const [cartItems, setCartItems] = useState(() => readCart(key))
   const [form, setForm] = useState({
     fullName: '',
     mobile: '',
@@ -17,13 +19,13 @@ function Checkout() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    try {
-      const savedCart = JSON.parse(localStorage.getItem('cart') || '[]')
-      setCartItems(Array.isArray(savedCart) ? savedCart : [])
-    } catch {
-      setCartItems([])
+    function sync(event) {
+      if (event.key === key || event.key === null) setCartItems(readCart(key))
     }
-  }, [])
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [key])
+
 
   const total = cartItems.reduce(
     (sum, item) =>
@@ -45,6 +47,7 @@ function Checkout() {
 
   const placeOrder = async (e) => {
     e.preventDefault()
+    if (loading) return
     setError('')
 
     if (cartItems.length === 0) {
@@ -73,10 +76,21 @@ function Checkout() {
       return
     }
 
-    
+    if (JSON.stringify(readCart(key)) !== JSON.stringify(cartItems)) {
+      setCartItems(readCart(key))
+      setError('Cart changed. Please review the updated items.')
+      return
+    }
+
+    if (cartItems.length > 30) {
+      setError('One checkout supports up to 30 products. Please reduce your cart.')
+      return
+    }
+
     const items = cartItems.map((item) => ({
       productId: String(item.id || ''),
       quantityKg: Number(item.quantity),
+      expectedPricePerKg: Number(item.price),
     }))
 
     if (
@@ -94,25 +108,25 @@ function Checkout() {
     }
 
 
+    const deliveryAddress = [
+      form.fullName.trim(),
+      form.address.trim(),
+      form.city.trim(),
+      `PIN: ${form.pinCode.trim()}`,
+      `Mobile: ${form.mobile.trim()}`,
+    ].join(', ')
+
+    if (deliveryAddress.length > 500) {
+      setError('Delivery details are too long. Please shorten the address.')
+      return
+    }
     setLoading(true)
-
     try {
-      const deliveryAddress = [
-  form.fullName.trim(),
-  form.mobile.trim(),
-  form.address.trim(),
-  form.city.trim(),
-  `PIN: ${form.pinCode.trim()}`,
-  `Mobile: ${form.mobile.trim()}`,
-].join(', ')
-
-await orderApi.create({
-  items,
-  deliveryAddress,
-})
-
-      localStorage.removeItem('cart')
-      navigate('/orders')
+      await orderApi.create({ items, deliveryAddress })
+      if (JSON.stringify(readCart(key)) === JSON.stringify(cartItems)) {
+        localStorage.removeItem(key)
+      }
+      navigate('/orders', { replace: true })
     } catch (err) {
       setError(
         err?.message ||
@@ -251,65 +265,11 @@ await orderApi.create({
                     2. Payment Method
                   </h2>
 
-                  <div className="mt-6 space-y-4">
-                    <label
-                      className={`flex items-center gap-4 p-4 border rounded-xl cursor-pointer transition ${
-                        paymentMethod === 'cod'
-                          ? 'border-green-600 bg-green-50'
-                          : 'border-gray-200'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="payment"
-                        value="cod"
-                        checked={paymentMethod === 'cod'}
-                        onChange={(e) => setPaymentMethod(e.target.value)}
-                        className="w-5 h-5 accent-green-600"
-                      />
-                      <div>
-                        <p className="font-semibold text-gray-900">
-                          Cash on Delivery
-                        </p>
-                        <p className="text-sm text-gray-500">
-                          Pay when your order arrives.
-                        </p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`flex items-center gap-4 p-4 border rounded-xl cursor-pointer transition ${
-                        paymentMethod === 'online'
-                          ? 'border-green-600 bg-green-50'
-                          : 'border-gray-200'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="payment"
-                        value="online"
-                        checked={paymentMethod === 'online'}
-                        onChange={(e) => setPaymentMethod(e.target.value)}
-                        className="w-5 h-5 accent-green-600"
-                      />
-                      <div>
-                        <p className="font-semibold text-gray-900">
-                          Online Payment
-                        </p>
-                        <p className="text-sm text-gray-500">
-                          UPI, Card or Net Banking.
-                        </p>
-                      </div>
-                    </label>
-
-                    {paymentMethod === 'online' && (
-                      <p className="text-sm text-amber-700">
-                        Online payment gateway integration is required to
-                        collect payment. Selecting this option alone does not
-                        process a payment.
-                      </p>
-                    )}
+                  <div className="mt-5 rounded-xl border border-green-600 bg-green-50 p-4">
+                    <p className="font-semibold">Cash on Delivery</p>
+                    <p className="text-sm text-gray-600">Pay when your order arrives.</p>
                   </div>
+                  <p className="mt-3 text-sm text-gray-600">Online payment is currently unavailable.</p>
                 </div>
               </div>
 
@@ -375,6 +335,10 @@ await orderApi.create({
                       </span>
                     </div>
                   </div>
+
+                  {new Set(cartItems.map(item => item.farmerId).filter(Boolean)).size > 1 && (
+                    <p className="mt-3 text-sm text-green-800">Each farmer will receive a separate order.</p>
+                  )}
 
                   {error && (
                     <p role="alert" className="mt-4 text-sm text-red-600">

@@ -10,36 +10,33 @@ function Marketplace() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({ pages: 0, total: 0 })
+
   useEffect(() => {
     let active = true
-
-    productApi
-      .list()
-      .then((response) => {
-        if (active) setProducts(response.data || [])
-      })
-      .catch((err) => {
+    const timer = setTimeout(async () => {
+      setLoading(true)
+      setError('')
+      try {
+        const result = await productApi.list({
+          page, q: search.trim(), ...(category === 'All' ? {} : { category }),
+        })
+        if (!active) return
+        setProducts(result.data)
+        setPagination(result.pagination)
+        if (page > 1 && page > result.pagination.pages) setPage(1)
+      } catch (err) {
         if (active) setError(err.message || 'Products load nahi ho sake.')
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false)
-      })
-
+      }
+    }, search ? 250 : 0)
     return () => {
       active = false
+      clearTimeout(timer)
     }
-  }, [])
-
-  const filteredCrops = products.filter((product) => {
-    const matchesSearch =
-      product.name?.toLowerCase().includes(search.toLowerCase()) ||
-      product.location?.toLowerCase().includes(search.toLowerCase())
-
-    const matchesCategory =
-      category === 'All' || product.category === category
-
-    return matchesSearch && matchesCategory
-  })
+  }, [page, category, search])
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -55,25 +52,25 @@ function Marketplace() {
       <section className="mx-auto max-w-7xl px-6 py-8">
         <div className="grid gap-4 rounded-2xl bg-white p-6 shadow-sm md:grid-cols-3">
           <div className="md:col-span-2">
-            <label className="mb-2 block text-sm font-semibold">
+            <label htmlFor="search" className="mb-2 block text-sm font-semibold">
               Search Crops
             </label>
-            <input
+            <input id="search"
               type="text"
               placeholder="Search rice, wheat, potato..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1) }}
               className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:ring-2 focus:ring-green-500"
             />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold">
+            <label htmlFor="category" className="mb-2 block text-sm font-semibold">
               Category
             </label>
-            <select
+            <select id="category"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => { setCategory(e.target.value); setPage(1) }}
               className="w-full rounded-lg border border-gray-300 px-4 py-3"
             >
               <option value="All">All Categories</option>
@@ -92,7 +89,7 @@ function Marketplace() {
         <div className="mb-6">
           <h2 className="text-2xl font-bold">Available Crops</h2>
           <p className="mt-1 text-gray-500">
-            {filteredCrops.length} crops available
+            {pagination.total} crops available
           </p>
         </div>
 
@@ -102,9 +99,9 @@ function Marketplace() {
           <div className="rounded-xl bg-white p-8 text-center">
             <p className="text-red-600">{error}</p>
           </div>
-        ) : filteredCrops.length > 0 ? (
+        ) : products.length > 0 ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredCrops.map((product) => (
+            {products.map((product) => (
               <article
                 key={product._id}
                 className="overflow-hidden rounded-2xl bg-white shadow-sm transition hover:shadow-lg"
@@ -167,6 +164,15 @@ function Marketplace() {
             <p className="mt-2 text-gray-500">
               Active products nahi mile. Search ya category filter check karo.
             </p>
+          </div>
+        )}
+        {!error && pagination.pages > 1 && (
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
+            <button disabled={loading || page === 1} onClick={() => setPage(page - 1)}
+              className="rounded-lg border px-4 py-2 text-green-800 disabled:opacity-40">Previous</button>
+            <span aria-live="polite">Page {page} of {pagination.pages}</span>
+            <button disabled={loading || page >= pagination.pages} onClick={() => setPage(page + 1)}
+              className="rounded-lg border px-4 py-2 text-green-800 disabled:opacity-40">Next</button>
           </div>
         )}
       </section>

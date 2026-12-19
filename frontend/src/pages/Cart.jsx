@@ -1,21 +1,25 @@
-import { useEffect, useState } from 'react'
+import { SessionContext } from '../services/apiClient'
+import { cartKey, readCart } from '../services/cart'
+import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 function Cart() {
-  const [cartItems, setCartItems] = useState([])
+  const { user } = useContext(SessionContext)
+  const key = cartKey(user)
+  const [cartItems, setCartItems] = useState(() => readCart(key))
 
   useEffect(() => {
-    try {
-      const savedCart = JSON.parse(localStorage.getItem('cart') || '[]')
-      setCartItems(Array.isArray(savedCart) ? savedCart : [])
-    } catch {
-      setCartItems([])
+    function sync(event) {
+      if (event.key === key || event.key === null) setCartItems(readCart(key))
     }
-  }, [])
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [key])
+
 
   const saveCart = (updatedCart) => {
     setCartItems(updatedCart)
-    localStorage.setItem('cart', JSON.stringify(updatedCart))
+    localStorage.setItem(key, JSON.stringify(updatedCart))
   }
 
   const updateQuantity = (id, change) => {
@@ -23,10 +27,10 @@ function Cart() {
       .map((item) => {
         if (String(item.id) !== String(id)) return item
 
-        const nextQuantity = item.quantity + change
+        const nextQuantity = Number(item.quantity) + change
         const maxStock = Number(item.stock ?? item.quantityKg ?? Infinity)
 
-        if (nextQuantity > maxStock) {
+        if (change > 0 && nextQuantity > maxStock) {
           return item
         }
 
@@ -156,7 +160,7 @@ function Cart() {
                           type="button"
                           onClick={() => updateQuantity(item.id, 1)}
                           disabled={
-                            item.quantity >=
+                            Number(item.quantity) + 1 >
                             Number(item.stock ?? item.quantityKg ?? Infinity)
                           }
                           className="w-9 h-9 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40"

@@ -1,3 +1,4 @@
+import { claimGuestCart } from './services/cart'
 
 import { useContext, useEffect, useState } from 'react'
 import { authApi, clearSession, SessionContext } from './services/apiClient'
@@ -101,6 +102,7 @@ function App() {
   }))
 
   function signIn({ token, user }) {
+    claimGuestCart(user)
     localStorage.setItem('km_user', JSON.stringify(user))
     localStorage.setItem('km_token', token)
     setSession({ user, token })
@@ -113,6 +115,7 @@ function App() {
     if (token) {
       authApi.me().then(({ user }) => {
         if (!current()) return
+        claimGuestCart(user)
         localStorage.setItem('km_user', JSON.stringify(user))
         setSession({ user, token })
       }).catch(() => {

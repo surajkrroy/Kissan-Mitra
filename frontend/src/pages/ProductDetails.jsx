@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { cartKey, readCart } from '../services/cart'
+import { useContext, useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
-import { productApi } from '../services/apiClient'
+import { productApi, SessionContext } from '../services/apiClient'
 
 function ProductDetails() {
+  const { user } = useContext(SessionContext)
+  const key = cartKey(user)
   const { id } = useParams()
   const navigate = useNavigate()
 
@@ -47,7 +50,7 @@ function ProductDetails() {
     const stock = Number(product.quantityKg)
     const selectedQuantity = Number(quantity)
 
-    if (product.status !== 'active' || stock <= 0) {
+    if (product.status !== 'active' || stock < 1) {
       setError('Ye product abhi available nahi hai.')
       return
     }
@@ -62,13 +65,7 @@ function ProductDetails() {
     }
 
     try {
-      const existingCart = JSON.parse(
-        localStorage.getItem('cart') || '[]'
-      )
-
-      if (!Array.isArray(existingCart)) {
-        throw new Error('Cart data invalid hai.')
-      }
+      const existingCart = readCart(key)
 
       const existingItem = existingCart.find(
         (item) => String(item.id) === String(product._id)
@@ -89,6 +86,7 @@ function ProductDetails() {
         quantity: newQuantity,
         stock,
         quantityKg: stock,
+        farmerId: product.farmer?._id,
         farmer: product.farmer?.name || 'Registered Farmer',
         location: product.location,
         category: product.category,
@@ -103,7 +101,7 @@ function ProductDetails() {
           )
         : [...existingCart, cartItem]
 
-      localStorage.setItem('cart', JSON.stringify(updatedCart))
+      localStorage.setItem(key, JSON.stringify(updatedCart))
 
       if (goToCheckout) {
         navigate('/checkout')
@@ -141,7 +139,7 @@ function ProductDetails() {
 
   const stock = Number(product.quantityKg) || 0
   const price = Number(product.pricePerKg) || 0
-  const unavailable = product.status !== 'active' || stock <= 0
+  const unavailable = product.status !== 'active' || stock < 1
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -242,9 +240,9 @@ function ProductDetails() {
                 <button
                   type="button"
                   onClick={() =>
-                    setQuantity((q) => Math.min(stock, q + 1))
+                    setQuantity((q) => Math.min(Math.floor(stock), q + 1))
                   }
-                  disabled={quantity >= stock}
+                  disabled={quantity + 1 > stock}
                   className="h-10 w-10 rounded-lg border disabled:opacity-40"
                 >
                   +
@@ -256,6 +254,8 @@ function ProductDetails() {
               </p>
             </div>
 
+            {user && user.role !== 'buyer' && <p className="mt-3 text-amber-800">Sign in as a buyer to place an order.</p>}
+            {stock < 1 && <p className="mt-3 text-amber-800">Minimum order is 1 kg.</p>}
             {error && (
               <p role="alert" className="mt-4 text-sm text-red-600">
                 {error}
@@ -266,7 +266,7 @@ function ProductDetails() {
               <button
                 type="button"
                 onClick={() => addToCart(false)}
-                disabled={unavailable}
+                disabled={unavailable || (!!user && user.role !== 'buyer')}
                 className="rounded-lg border border-green-600 px-6 py-3 font-semibold text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Add to Cart
@@ -275,7 +275,7 @@ function ProductDetails() {
               <button
                 type="button"
                 onClick={() => addToCart(true)}
-                disabled={unavailable}
+                disabled={unavailable || (!!user && user.role !== 'buyer')}
                 className="rounded-lg bg-green-600 px-6 py-3 font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Buy Now

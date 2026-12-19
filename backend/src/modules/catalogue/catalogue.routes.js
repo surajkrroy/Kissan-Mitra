@@ -117,6 +117,12 @@ router.get(
       };
     }
 
+    const term = String(req.query.q || "").trim().slice(0, 100);
+    if (term) {
+      const pattern = { $regex: escapeRegex(term), $options: "i" };
+      filter.$or = [{ name: pattern }, { location: pattern }];
+    }
+
     if (req.query.search) {
       filter.$text = {
         $search: String(req.query.search).slice(0, 100),
@@ -126,7 +132,7 @@ router.get(
     const [items, total] = await Promise.all([
       Product.find(filter)
         .populate("farmer", "name address")
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
