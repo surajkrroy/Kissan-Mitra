@@ -17,6 +17,7 @@ function Checkout() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const [lab, setLab] = useState(false)
   const [simulator, setSimulator] = useState(false)
   const [method, setMethod] = useState('cod')
   const [attemptId] = useState(() => crypto.randomUUID?.())
@@ -24,7 +25,7 @@ function Checkout() {
   useEffect(() => {
     const controller = new AbortController()
     apiRequest('/orders/payment-options', { signal: controller.signal })
-      .then(data => setSimulator(data.simulator === true))
+      .then(data => { setSimulator(data.simulator === true); setLab(data.upiLab === true) })
       .catch(() => setSimulator(false))
     return () => controller.abort()
   }, [])
@@ -133,7 +134,9 @@ function Checkout() {
     }
     setLoading(true)
     try {
-      const payment = method === 'cod' ? {} : { paymentMethod: 'simulator', scenario: method, attemptId }
+      const payment = method === 'upi-lab'
+        ? { paymentMethod: method, attemptId }
+        : method === 'cod' ? {} : { paymentMethod: 'simulator', scenario: method, attemptId }
       await orderApi.create({ items, deliveryAddress, ...payment })
       if (JSON.stringify(readCart(key)) === JSON.stringify(cartItems)) {
         localStorage.removeItem(key)
@@ -282,6 +285,16 @@ function Checkout() {
                       onChange={() => { setMethod('cod'); setError('') }} />
                     <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
                   </label>
+                  {lab && attemptId && (
+                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-indigo-300 bg-indigo-50 p-4">
+                      <input type="radio" name="method" className="mt-1" checked={method === 'upi-lab'} disabled={loading}
+                        onChange={() => { setMethod('upi-lab'); setError('') }} />
+                      <span><strong>UPI Lab · Demo checkout</strong><br />
+                        Uses a separate test server on this laptop. Only demo funds and local stock change.
+                        Use dummy delivery details. Never enter a real PIN.
+                      </span>
+                    </label>
+                  )}
                   {simulator && attemptId && (
                     <fieldset disabled={loading} className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
                       <legend className="px-2 font-semibold text-amber-900">Local payment simulator</legend>

@@ -116,6 +116,23 @@ Run `npm run both` from backend. On port 5000 sign in as a local buyer, add a lo
 
 This simulator uses no payment credentials or external provider. It is enabled only by the local launcher. The network site on port 5001 and standard server reject simulated payments. A receipt groups the split orders and protects retries with the same attempt ID while checkout remains mounted. After an interrupted request check My Orders before reloading or starting a new checkout.
 
+## Optional UPI Lab integration (local development)
+
+[UPI Lab 0.1.0](https://pypi.org/project/upi-lab/0.1.0/) is an independent simulator running as a second process. It uses fictional accounts. No real UPI account, phone number, banking PIN, API key or merchant signup is used. This does not test a commercial payment provider.
+
+In a separate PowerShell window, use Python 3.10+ to install the demo service once outside the repository and start it:
+
+```powershell
+$lab = Join-Path $env:LOCALAPPDATA 'KissanMitra\upi-lab'
+python -m venv "$lab"
+& "$lab\Scripts\python.exe" -m pip install "upi-lab==0.1.0"
+& "$lab\Scripts\upilab.exe" serve --host 127.0.0.1 --port 8077 --db ":memory:"
+```
+
+On later runs only the first and last lines are needed. Leave this terminal open. In backend run `npm run both -- --upi-lab`. On port 5000 sign in as a local buyer and use dummy delivery details. Choose UPI Lab at checkout and run the test. Compare the transaction ID in My Orders with the demo ledger at http://127.0.0.1:8077. Normal startup and port 5001 keep this option disabled.
+
+One lab transaction covers all farms. The backend uses catalogue prices in paise, built-in lab fixtures and an opaque retry key. It checks transaction status and amount before committing local orders. A failed verification rolls back MongoDB stock changes. The lab ledger is independent of MongoDB. Order cancellation or database failure does not reverse a demo debit. Restarting the in-memory lab resets its demo balance (initially ₹5,000) and references, while local orders remain. Use a new checkout after a declined attempt. For offline testing without Python use the built-in simulator instead.
+
 ## Remaining work
 
 - The homepage has illustrative crop cards. The marketplace uses database listings. Verify the daily mandi feed with a configured key before release.

@@ -139,6 +139,7 @@ async function main() {
   const app = require('../src/app')
   // This flag stays in the local process. The network server never inherits it.
   app.locals.paymentSimulator = true
+  app.locals.upiLab = process.argv.includes('--upi-lab')
   server = app.listen(5000, '127.0.0.1')
   await once(server, 'listening')
   if (both) {

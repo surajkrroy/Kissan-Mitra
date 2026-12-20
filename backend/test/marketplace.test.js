@@ -171,6 +171,51 @@ test('order and inventory lifecycle', {
       delete app.locals.paymentSimulator
     }
   })
+  await t.test('UPI Lab requires opt-in, verifies status, rolls back failures and deduplicates', async t => {
+    const body = {
+      paymentMethod: 'upi-lab', attemptId: randomUUID(), deliveryAddress: 'Demo address',
+      items: [{ productId: id, quantityKg: 2, expectedPricePerKg: 20 }],
+    }
+    const submit = status => request('POST', 'orders', buyer, body, status)
+    await submit(403)
+    app.locals.paymentSimulator = true
+    t.after(() => { delete app.locals.paymentSimulator; delete app.locals.upiLab })
+    await submit(403)
+    app.locals.upiLab = true
+    const real = global.fetch
+    let mode = 'offline'
+    let record
+    let posts = 0
+    t.mock.method(global, 'fetch', async (url, init) => {
+      if (!url.startsWith('http://127.0.0.1:8077/')) return real(url, init)
+      if (mode === 'offline') throw Error('offline')
+      if (init.method === 'POST') {
+        posts++
+        const data = JSON.parse(init.body)
+        assert.equal(data.amount, 4000)
+        assert.deepEqual(Object.keys(data).sort(), ['amount', 'payee_vpa', 'payer_vpa', 'pin'])
+        record = { ...data, txn_id: 'txn_0123456789abcdef', idempotency_key: init.headers['Idempotency-Key'],
+          status: mode === 'decline' ? 'FAILED' : 'SUCCESS' }
+        return Response.json(record)
+      }
+      return Response.json(mode === 'mismatch' ? { ...record, amount: 1 } : record)
+    })
+    await submit(503)
+    mode = 'decline'
+    await submit(422)
+    mode = 'mismatch'
+    body.attemptId = randomUUID()
+    await submit(503)
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+    mode = 'approve'
+    const order = (await submit(201)).data
+    assert.equal(order.labTransaction, record.txn_id)
+    assert.equal((await submit(201)).data._id, order._id)
+    assert.equal(posts, 3)
+    assert.equal((await request('GET', path)).data.quantityKg, 3)
+    await request('PATCH', 'orders/' + order._id + '/status', farmer, { status: 'cancelled' })
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+  })
   const beforeSale = (await request('GET', path)).data
   const order = (await buy(20, 201)).data
   await t.test('stale farmer form cannot overwrite a sale', async () => {

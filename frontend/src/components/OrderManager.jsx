@@ -127,7 +127,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
               </ul>
               {order.testPaymentId && (
                 <p className="mt-3 text-sm font-semibold text-amber-800">
-                  Local test · {order.status === 'cancelled' ? 'Voided' : 'Simulated approval'} · No payment due
+                  {order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
                 </p>
               )}
               <p className="font-bold">{readOnly ? 'Your subtotal' : 'Total'} {money.format(order.totalAmount)}</p>

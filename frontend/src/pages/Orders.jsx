@@ -139,7 +139,7 @@ function Orders() {
 
                     {order.testPaymentId && (
                       <p className="mt-3 text-sm font-semibold text-amber-800">
-                        Local test · {order.status === 'cancelled' ? 'Voided' : 'Simulated approval'} · No payment due
+                        {order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
                       </p>
                     )}
                     <p className="mt-4 font-bold text-green-700">

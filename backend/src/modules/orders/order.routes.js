@@ -4,10 +4,15 @@ const { authenticate, allowRoles } = require("../../middleware/auth");
 const asyncHandler = require("../../utils/asyncHandler");
 const Product = require("../catalogue/product.model");
 const Order = require("./order.model");
+const verifyLabPayment = require("./upiLab");
+const { createHash } = require("node:crypto");
 router.use(authenticate);
 
 router.get("/payment-options", allowRoles("buyer"), (req, res) => {
-  res.set("Cache-Control", "private, no-store").json({ simulator: req.app.locals.paymentSimulator === true });
+  res.set("Cache-Control", "private, no-store").json({
+    simulator: req.app.locals.paymentSimulator === true,
+    upiLab: req.app.locals.paymentSimulator === true && req.app.locals.upiLab === true,
+  });
 });
 
 // Only the local launcher enables simulated payments. A single receipt covers
@@ -40,12 +45,16 @@ function farmerView(order, farmerId) {
 
 router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   const { items, deliveryAddress, paymentMethod = "cod", attemptId, scenario } = req.body || {};
-  const simulation = paymentMethod === "simulator";
+  const lab = paymentMethod === "upi-lab";
+  const simulation = paymentMethod === "simulator" || lab;
+  if (lab && req.app.locals.upiLab !== true) {
+    return res.status(403).json({ message: "UPI Lab is disabled." });
+  }
   if (simulation && req.app.locals.paymentSimulator !== true) {
     return res.status(403).json({ message: "Test payments are available only on the local site." });
   }
   if (simulation ? (typeof attemptId !== "string" || !/^[a-f0-9-]{36}$/.test(attemptId) ||
-      !["approve", "decline", "cancel"].includes(scenario)) :
+      (lab ? scenario !== undefined : !["approve", "decline", "cancel"].includes(scenario))) :
       (paymentMethod !== "cod" || scenario !== undefined || attemptId !== undefined)) {
     return res.status(422).json({ message: "Invalid payment option." });
   }
@@ -65,14 +74,17 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     }
     normalized.set(key, (normalized.get(key) || 0) + Number(item.quantityKg));
   }
-  if (simulation && scenario !== "approve") {
+  if (simulation && !lab && scenario !== "approve") {
     const reason = scenario === "cancel" ? "cancelled" : "declined";
     return res.status(422).json({ message: "Test payment " + reason + ". No order placed. Your cart is unchanged." });
   }
   const receiptId = simulation ? req.user.id + ":" + attemptId : null;
   const receipt = simulation && receiptModel();
-  const fingerprint = simulation && require("node:crypto").createHash("sha256")
-    .update(JSON.stringify([items, deliveryAddress.trim()])).digest("hex");
+  const fingerprint = simulation && createHash("sha256")
+    .update(JSON.stringify([items, deliveryAddress.trim(), ...(lab ? ["upi-lab"] : [])])).digest("hex");
+  // Only the opaque attempt key and integer paise go to the local lab.
+  const labKey = lab && createHash("sha256").update(receiptId).digest("hex");
+  let verified;
   const session = await mongoose.startSession();
   let orders;
   try {
@@ -118,6 +130,15 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
         deliveryAddress: deliveryAddress.trim(),
         statusHistory: [{ status: "placed", by: req.user.id }],
       }));
+      if (lab) {
+        const amount = documents.reduce((sum, order) => sum + Math.round(order.totalAmount * 100), 0);
+        // A MongoDB transaction retry must not submit another demo payment.
+        if (!verified) verified = { amount, id: await verifyLabPayment(amount, labKey) };
+        if (verified.amount !== amount) {
+          throw Object.assign(Error("Demo total changed. Review your cart."), { statusCode: 409 });
+        }
+        for (const doc of documents) doc.labTransaction = verified.id;
+      }
       const created = await Order.create(documents, { session, ordered: true });
       if (simulation) {
         await receipt.create([{ _id: receiptId, request: fingerprint, orders: created.map(o => o._id) }], { session });

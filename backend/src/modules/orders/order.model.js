@@ -11,6 +11,7 @@ const orderSchema = new mongoose.Schema({
   buyer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   items: { type: [orderItemSchema], validate: v => v.length > 0 },
   totalAmount: { type: Number, required: true, min: 0 },
+  labTransaction: { type: String, immutable: true },
   testPaymentId: { type: String, immutable: true },
   deliveryAddress: { type: String, required: true, trim: true, maxlength: 500 },
   status: { type: String, enum: ["placed", "accepted", "packed", "shipped", "delivered", "cancelled"], default: "placed", index: true },
