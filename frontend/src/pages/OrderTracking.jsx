@@ -77,7 +77,7 @@ function TrackingDetails({ id }) {
         const match = data.find(row => row._id === id)
         setOrder(match || null)
         setError(match ? '' : 'Order not found for this account.')
-        if (match && !complete(match.status)) timer = setTimeout(load, 15000)
+        if (match && (!complete(match.status) || match.labRefund === 'pending')) timer = setTimeout(load, 15000)
       } catch (err) {
         if (controller.signal.aborted) return
         setOrder(null)
@@ -139,6 +139,9 @@ function TrackingDetails({ id }) {
             {order.testPaymentId && (
               <p className="mt-3 text-sm font-semibold text-amber-800">
                 {order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
+                  {order.labRefund && <span className="block mt-1">
+                    {order.labRefund === 'confirmed' ? 'Demo refund confirmed' : 'Demo refund pending verification'} · ₹{Number(order.totalAmount).toFixed(2)}
+                  </span>}
               </p>
             )}
             <h3 className="mt-6 font-semibold">Delivery address</h3>

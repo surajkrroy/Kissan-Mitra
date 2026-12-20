@@ -42,3 +42,67 @@ async function verifyLabPayment(amount, key) {
   }
 }
 module.exports = verifyLabPayment
+
+// UPI Lab exposes refund references on individual payments, not on the
+// original debit. Inspect the local ledger without replaying a payment.
+async function ledgerRows(reverse) {
+  const rows = []
+  let after = 0
+  for (let page = 0; page < 20; page++) {
+    const events = await read('http://127.0.0.1:8077/v1/events?after=' + after + '&limit=500')
+    if (!Array.isArray(events)) throw Error('Invalid ledger')
+    for (const event of events) {
+      if (event.type !== 'payment.success') continue
+      const { payer_vpa, payee_vpa, txn_id } = event.data
+      if (payer_vpa === (reverse ? payee : payer) && payee_vpa === (reverse ? payer : payee)) {
+        rows.push(txn_id)
+      }
+    }
+    if (events.length < 500) return [...new Set(rows)]
+    after = events.at(-1).seq
+  }
+  throw Error('Review large demo ledger manually')
+}
+
+async function lookup(id) {
+  if (!/^txn_[a-f0-9]{16}$/.test(id)) throw Error('Invalid lab reference')
+  const row = await read(endpoint + '/' + id)
+  if (row.txn_id !== id || row.status !== 'SUCCESS' || !Number.isSafeInteger(row.amount) || row.amount <= 0) {
+    throw Error('Invalid lab entry')
+  }
+  return row
+}
+
+function matches(row, key) {
+  return row.payer_vpa === payer && row.payee_vpa === payee && row.idempotency_key === key
+}
+
+module.exports.debit = async (key, id) => {
+  for (const ref of id ? [id] : await ledgerRows(false)) {
+    const row = await lookup(ref)
+    if (matches(row, key)) return row
+  }
+  return null
+}
+
+function refundMatches(row, id) {
+  return row.payer_vpa === payee && row.payee_vpa === payer && row.note === 'refund:' + id
+}
+
+module.exports.returned = async id => {
+  let amount = 0
+  for (const ref of await ledgerRows(true)) {
+    const row = await lookup(ref)
+    if (refundMatches(row, id)) amount += row.amount
+  }
+  return amount
+}
+
+module.exports.refund = async (id, amount) => {
+  const result = await read(endpoint + '/' + id + '/refunds', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount }),
+  })
+  const row = await lookup(result.txn_id)
+  if (!refundMatches(row, id) || row.amount !== amount) throw Error('Unconfirmed lab refund')
+}

@@ -21,7 +21,7 @@ const binary = process.env.MONGOD_BIN || (process.platform === 'win32'
 const both = process.argv.includes('--both')
 // Capture the original environment before selecting the local database.
 const networkEnv = both ? { ...process.env } : null
-let child, server, network, stopping = false
+let child, server, network, refundTimer, stopping = false
 
 function buildSites() {
   const cwd = path.resolve(__dirname, '../../frontend')
@@ -98,6 +98,7 @@ async function prepare() {
 async function shutdown(code) {
   if (stopping) return
   stopping = true
+  clearInterval(refundTimer)
   if (network?.connected) network.disconnect()
   if (server?.listening) await new Promise(resolve => server.close(resolve))
   await mongoose.disconnect()
@@ -140,6 +141,7 @@ async function main() {
   // This flag stays in the local process. The network server never inherits it.
   app.locals.paymentSimulator = true
   app.locals.upiLab = process.argv.includes('--upi-lab')
+  if (app.locals.upiLab) refundTimer = require('../src/modules/orders/labRefund').start()
   server = app.listen(5000, '127.0.0.1')
   await once(server, 'listening')
   if (both) {

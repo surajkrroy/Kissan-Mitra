@@ -248,6 +248,74 @@ test('order and inventory lifecycle', {
     await request('POST', 'orders', buyer, { ...payload, attemptId: closed }, 409)
     assert.equal((await request('GET', path)).data.quantityKg, 5)
   })
+  await t.test('split lab refunds reconcile a lost response and never refund the active farm', async t => {
+    const lab = require('../src/modules/orders/upiLab')
+    const { check } = require('../src/modules/orders/labRefund')
+    const Receipt = mongoose.model('CheckoutReceipt')
+    const Order = mongoose.model('Order')
+    const buyerId = (await request('GET', 'auth/me', buyer)).user.id
+    const farmerId = (await request('GET', 'auth/me', farmer)).user.id
+    const secondFarmer = await register('refundfarmer', 'farmer')
+    const secondId = (await request('GET', 'auth/me', secondFarmer)).user.id
+    const secondProduct = (await request('POST', 'products', secondFarmer, product, 201)).data._id
+    const attempt = randomUUID()
+    const key = buyerId + ':' + attempt
+    const txn = 'txn_aaaabbbbccccdddd'
+    const docs = await Order.create([1, 2].map((quantityKg, i) => ({
+      buyer: buyerId, testPaymentId: attempt, labTransaction: txn,
+      items: [{ product: i ? secondProduct : id, farmer: i ? secondId : farmerId, name: 'Rice',
+        pricePerKg: 20, quantityKg, lineTotal: quantityKg * 20 }],
+      deliveryAddress: 'Demo address', totalAmount: quantityKg * 20,
+    })))
+    await mongoose.model('Product').updateOne({ _id: id }, { $inc: { quantityKg: -1 } })
+    await mongoose.model('Product').updateOne({ _id: secondProduct }, { $inc: { quantityKg: -2 } })
+    await Receipt.create({ _id: key, orders: docs.map(o => o._id) })
+    app.locals.upiLab = true
+    t.after(() => { delete app.locals.upiLab })
+    let returned = 0
+    const posts = []
+    t.mock.method(lab, 'debit', async () => ({ txn_id: txn, amount: 6000 }))
+    t.mock.method(lab, 'returned', async () => returned)
+    t.mock.method(lab, 'refund', async (_, amount) => {
+      posts.push(amount)
+      if (posts.length === 1) throw Error('Lost reply')
+      returned += amount
+    })
+    const cancel = (i, token, status = 200) => request('PATCH', 'orders/' + docs[i]._id + '/status',
+      token, { status: 'cancelled' }, status)
+    await cancel(0, secondFarmer, 403)
+    assert.equal((await cancel(0, farmer)).data.labRefund, 'pending')
+    await cancel(0, farmer, 409)
+    await check(key)
+    assert.deepEqual(posts, [2000])
+    returned = 2000
+    await Promise.all([check(key), check(key)])
+    assert.equal((await Order.findById(docs[0]._id)).labRefund, 'confirmed')
+    assert.equal((await Order.findById(docs[1]._id)).labRefund, undefined)
+    assert.equal((await cancel(1, secondFarmer)).data.labRefund, 'confirmed')
+    assert.deepEqual(posts, [2000, 4000])
+    assert.equal((await Receipt.findById(key)).refundedPaise, 6000)
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+    assert.equal((await request('GET', 'products/' + secondProduct)).data.quantityKg, 5)
+  })
+  await t.test('orphan demo debit is refunded only once and cannot become an order', async t => {
+    const lab = require('../src/modules/orders/upiLab')
+    const { check } = require('../src/modules/orders/labRefund')
+    const Receipt = mongoose.model('CheckoutReceipt')
+    const attempt = randomUUID()
+    const key = (await request('GET', 'auth/me', buyer)).user.id + ':' + attempt
+    await Receipt.create({ _id: key, labDue: new Date(0) })
+    t.mock.method(lab, 'debit', async () => ({ txn_id: 'txn_aa00aa00aa00aa00', amount: 8400 }))
+    t.mock.method(lab, 'returned', async () => 0)
+    const refund = t.mock.method(lab, 'refund', async () => {})
+    await Promise.all([check(key), check(key)])
+    await check(key)
+    assert.equal(refund.mock.callCount(), 1)
+    const receipt = await Receipt.findById(key)
+    assert.equal(receipt.refundedPaise, 8400)
+    assert.equal(receipt.closed, true)
+    assert.equal(receipt.orders.length, 0)
+  })
   const beforeSale = (await request('GET', path)).data
   const order = (await buy(20, 201)).data
   await t.test('stale farmer form cannot overwrite a sale', async () => {

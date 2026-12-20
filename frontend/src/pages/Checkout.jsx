@@ -254,7 +254,7 @@ function Checkout() {
             <h2 className="text-xl font-bold">Check your previous checkout</h2>
             <p className="mt-3">₹{formatPrice(pending.total)} · {pending.method === 'cod' ? 'Cash on delivery' : 'Test payment'}</p>
             <p className="my-3 text-gray-600">We check for an existing order before starting another checkout. Closing an attempt blocks late submissions and keeps your cart.</p>
-            {pending.method === 'upi-lab' && <p>Check your demo ledger first. Closing does not refund demo funds.</p>}
+            {pending.method === 'upi-lab' && <p>Closing requests a demo refund check for any unmatched debit. Keep UPI Lab running and verify the ledger.</p>}
             {error && <p role="alert" className="my-3 text-red-700">{error}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-4">
               <button disabled={loading} className="rounded-lg bg-green-700 px-4 py-2 text-white" onClick={() => { setError(''); setCheck(n => n + 1) }}>Check status</button>

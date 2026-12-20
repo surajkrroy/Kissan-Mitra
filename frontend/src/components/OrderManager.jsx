@@ -128,6 +128,9 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
               {order.testPaymentId && (
                 <p className="mt-3 text-sm font-semibold text-amber-800">
                   {order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
+                  {order.labRefund && <span className="block mt-1">
+                    {order.labRefund === 'confirmed' ? 'Demo refund confirmed' : 'Demo refund pending verification'} · ₹{Number(order.totalAmount).toFixed(2)}
+                  </span>}
                 </p>
               )}
               <p className="font-bold">{readOnly ? 'Your subtotal' : 'Total'} {money.format(order.totalAmount)}</p>

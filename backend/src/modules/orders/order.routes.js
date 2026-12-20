@@ -21,6 +21,9 @@ const Receipt = mongoose.model("CheckoutReceipt", new mongoose.Schema({
   request: String,
   orders: [mongoose.Schema.Types.ObjectId],
   closed: Boolean,
+  labDue: Date,
+  sentTarget: Number,
+  refundedPaise: Number,
   revision: { type: Number, default: 0 },
 }, { versionKey: false, collection: "testreceipts" }));
 const validKey = key => typeof key === "string" &&
@@ -44,6 +47,10 @@ router.post("/attempts/:id/close", allowRoles("buyer"), asyncHandler(async (req,
       { _id: id, "orders.0": { $exists: false } }, { $set: { closed: true } },
       { upsert: true, returnDocument: "after" }
     );
+    if (result.labDue && req.app.locals.upiLab) {
+      await Receipt.updateOne({ _id: id, labDue: { $exists: true } }, { $set: { labDue: new Date() } });
+      await require("./labRefund").check(id);
+    }
     return res.json({ state: result.closed ? "closed" : "pending" });
   } catch (error) {
     if (error.code !== 11000) throw error;
@@ -113,7 +120,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     .digest("hex");
   // Bind the key before contacting a separate service, even if MongoDB later aborts.
   try {
-    await Receipt.updateOne({ _id: receiptId }, { $setOnInsert: { request: fingerprint } }, { upsert: true });
+    await Receipt.updateOne({ _id: receiptId }, { $setOnInsert: {
+      request: fingerprint, ...(lab && { labDue: new Date(Date.now() + 600000) }),
+    } }, { upsert: true });
   } catch (error) {
     if (error.code !== 11000) throw error;
   }
@@ -178,7 +187,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
         for (const doc of documents) doc.labTransaction = verified.id;
       }
       const created = await Order.create(documents, { session, ordered: true });
-      await Receipt.updateOne({ _id: receiptId }, { $set: { orders: created.map(o => o._id) } }, { session });
+      await Receipt.updateOne({ _id: receiptId }, { $set: { orders: created.map(o => o._id) }, $unset: { labDue: 1 } }, { session });
       return created;
     });
   } finally { await session.endSession(); }
@@ -221,6 +230,8 @@ router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (r
   if (!allowedTransitions[order.status]?.includes(nextStatus)) return res.status(409).json({ success: false, message: `Cannot change order from ${order.status} to ${nextStatus}` });
   const session = await mongoose.startSession();
 
+  const refundId = nextStatus === "cancelled" && order.labTransaction && order.testPaymentId
+    ? order.buyer + ":" + order.testPaymentId : null;
   const originalStatus = order.status;
   let committedOrder;
   try {
@@ -228,7 +239,7 @@ router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (r
       const updatedOrder = await Order.findOneAndUpdate(
         { _id: order._id, status: originalStatus },
         {
-          $set: { status: nextStatus },
+          $set: { status: nextStatus, ...(refundId && { labRefund: "pending" }) },
           $push: {
             statusHistory: {
               status: nextStatus,
@@ -246,6 +257,10 @@ router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (r
         throw error;
       }
 
+      if (refundId) {
+        await Receipt.updateOne({ _id: refundId, orders: order._id },
+          { $set: { labDue: new Date() }, $inc: { revision: 1 } }, { session });
+      }
       if (nextStatus === "cancelled") {
         for (const item of updatedOrder.items) {
           const restored = await Product.updateOne(
@@ -271,6 +286,10 @@ router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (r
     });
   } finally {
     await session.endSession();
+  }
+  if (refundId && req.app.locals.upiLab === true) {
+    await require("./labRefund").check(refundId);
+    committedOrder = await Order.findById(order._id);
   }
   res.json({ success: true, message: "Order status updated", data: committedOrder });
 }));
