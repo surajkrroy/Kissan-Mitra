@@ -26,7 +26,15 @@ The database owner can run `npm run admin -- --check` from the backend folder to
 
 The command never promotes existing accounts and stops if any admin already exists, including an inactive admin. It reserves one bootstrap document ID so concurrent setup attempts cannot insert two accounts. No HTTP registration route is added. Use the normal login screen to verify the dashboard.
 
-## Local development
+## Offline development with a separate database
+
+On a trusted personal machine, install backend and frontend dependencies once with npm ci in each directory. From backend run `npm run local -- --admin` to start a dedicated single-node replica set, optionally create its first admin and launch the API. On later runs use `npm run local`. In another terminal run `npm run dev` from frontend. Open http://localhost:5173/login. Use Ctrl+C to stop.
+
+This launcher uses the Windows MongoDB Server 9.0 default executable or MONGOD_BIN. On other systems it uses mongod on PATH or MONGOD_BIN. It checks port 27017 without changing that service. The separate database kisanmitra_local listens on loopback port 27018 and stores files under %LOCALAPPDATA%/KissanMitra/local-db on Windows or ~/KissanMitra/local-db elsewhere. The API binds to 127.0.0.1:5000. Sign in again after restart because the local session secret rotates.
+
+Use only disposable development data. Local MongoDB has no database authentication and is accessible to other processes on this computer. Do not expose it to the network. Atlas accounts and data are separate. This command does not edit .env or synchronize databases. The regular admin and dev scripts still use your configured database.
+
+## Local development with a configured database
 
 Use Node.js 24, npm and a transaction-capable MongoDB deployment. Use an Atlas cluster or a configured replica set. A standalone MongoDB server cannot run checkout transactions.
 
