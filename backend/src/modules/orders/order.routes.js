@@ -15,15 +15,41 @@ router.get("/payment-options", allowRoles("buyer"), (req, res) => {
   });
 });
 
-// Only the local launcher enables simulated payments. A single receipt covers
-// every farmer in one checkout and is committed in the same transaction.
-function receiptModel() {
-  return mongoose.models.TestReceipt || mongoose.model("TestReceipt", new mongoose.Schema({
-    _id: String,
-    request: String,
-    orders: [mongoose.Schema.Types.ObjectId],
-  }, { versionKey: false }));
-}
+// Keep the original collection so existing test receipts remain readable.
+const Receipt = mongoose.model("CheckoutReceipt", new mongoose.Schema({
+  _id: String,
+  request: String,
+  orders: [mongoose.Schema.Types.ObjectId],
+  closed: Boolean,
+  revision: { type: Number, default: 0 },
+}, { versionKey: false, collection: "testreceipts" }));
+const validKey = key => typeof key === "string" &&
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(key);
+
+router.get("/attempts/:id", allowRoles("buyer"), asyncHandler(async (req, res) => {
+  if (!validKey(req.params.id)) return res.status(400).json({ message: "Invalid checkout ID." });
+  const receipt = await Receipt.findById(req.user.id + ":" + req.params.id).lean();
+  res.set("Cache-Control", "private, no-store").json({
+    state: receipt?.orders.length ? "placed" : receipt?.closed ? "closed" : receipt ? "pending" : "unknown",
+    orderIds: receipt?.orders || [],
+  });
+}));
+
+// A delayed POST cannot place an order after the buyer closes an unresolved attempt.
+router.post("/attempts/:id/close", allowRoles("buyer"), asyncHandler(async (req, res) => {
+  if (!validKey(req.params.id)) return res.status(400).json({ message: "Invalid checkout ID." });
+  const id = req.user.id + ":" + req.params.id;
+  try {
+    const result = await Receipt.findOneAndUpdate(
+      { _id: id, "orders.0": { $exists: false } }, { $set: { closed: true } },
+      { upsert: true, returnDocument: "after" }
+    );
+    return res.json({ state: result.closed ? "closed" : "pending" });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    return res.status(409).json({ message: "Checkout changed. Check its status again." });
+  }
+}));
 
 function totalFor(items) {
   return Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
@@ -44,7 +70,7 @@ function farmerView(order, farmerId) {
 }
 
 router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
-  const { items, deliveryAddress, paymentMethod = "cod", attemptId, scenario } = req.body || {};
+  const { items, deliveryAddress, paymentMethod = "cod", attemptId: bodyId, scenario } = req.body || {};
   const lab = paymentMethod === "upi-lab";
   const simulation = paymentMethod === "simulator" || lab;
   if (lab && req.app.locals.upiLab !== true) {
@@ -53,10 +79,13 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   if (simulation && req.app.locals.paymentSimulator !== true) {
     return res.status(403).json({ message: "Test payments are available only on the local site." });
   }
-  if (simulation ? (typeof attemptId !== "string" || !/^[a-f0-9-]{36}$/.test(attemptId) ||
-      (lab ? scenario !== undefined : !["approve", "decline", "cancel"].includes(scenario))) :
-      (paymentMethod !== "cod" || scenario !== undefined || attemptId !== undefined)) {
+  if (lab ? scenario !== undefined : simulation ? !["approve", "decline", "cancel"].includes(scenario)
+      : paymentMethod !== "cod" || scenario !== undefined) {
     return res.status(422).json({ message: "Invalid payment option." });
+  }
+  const attemptId = req.get("Idempotency-Key") ?? bodyId;
+  if (!validKey(attemptId) || (bodyId !== undefined && attemptId !== bodyId)) {
+    return res.status(400).json({ message: "A matching UUID checkout key is required. Reload checkout." });
   }
   if (!Array.isArray(items) || !items.length || items.length > 30 || typeof deliveryAddress !== "string" || deliveryAddress.trim().length < 8) return res.status(422).json({ success: false, message: "Provide order items and a complete delivery address" });
   const normalized = new Map();
@@ -78,10 +107,16 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     const reason = scenario === "cancel" ? "cancelled" : "declined";
     return res.status(422).json({ message: "Test payment " + reason + ". No order placed. Your cart is unchanged." });
   }
-  const receiptId = simulation ? req.user.id + ":" + attemptId : null;
-  const receipt = simulation && receiptModel();
-  const fingerprint = simulation && createHash("sha256")
-    .update(JSON.stringify([items, deliveryAddress.trim(), ...(lab ? ["upi-lab"] : [])])).digest("hex");
+  const receiptId = req.user.id + ":" + attemptId;
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod])]))
+    .digest("hex");
+  // Bind the key before contacting a separate service, even if MongoDB later aborts.
+  try {
+    await Receipt.updateOne({ _id: receiptId }, { $setOnInsert: { request: fingerprint } }, { upsert: true });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+  }
   // Only the opaque attempt key and integer paise go to the local lab.
   const labKey = lab && createHash("sha256").update(receiptId).digest("hex");
   let verified;
@@ -89,15 +124,18 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   let orders;
   try {
     orders = await session.withTransaction(async () => {
-      if (simulation) {
-        const prior = await receipt.findById(receiptId).session(session);
-        if (prior) {
-          if (prior.request !== fingerprint) {
-            throw Object.assign(new Error("Test checkout already used. Review your orders."), { statusCode: 409 });
-          }
-          return Order.find({ _id: { $in: prior.orders }, buyer: req.user.id }).session(session);
-        }
+      const prior = await Receipt.findById(receiptId).session(session);
+      if (!prior || prior.closed || prior.request !== fingerprint) {
+        throw Object.assign(new Error("Checkout closed or details changed. Review My Orders."), { statusCode: 409 });
       }
+      if (prior.orders.length) {
+        const existing = await Order.find({ _id: { $in: prior.orders }, buyer: req.user.id }).session(session);
+        const byId = new Map(existing.map(order => [String(order._id), order]));
+        if (existing.length !== prior.orders.length) throw Error("Incomplete checkout receipt");
+        return prior.orders.map(id => byId.get(String(id)));
+      }
+      // Concurrent submissions conflict here, before stock or lab activity.
+      await Receipt.updateOne({ _id: receiptId }, { $inc: { revision: 1 } }, { session });
       const groups = new Map();
       for (const [productId, quantityKg] of normalized) {
         const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { returnDocument: "after", session });
@@ -140,14 +178,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
         for (const doc of documents) doc.labTransaction = verified.id;
       }
       const created = await Order.create(documents, { session, ordered: true });
-      if (simulation) {
-        await receipt.create([{ _id: receiptId, request: fingerprint, orders: created.map(o => o._id) }], { session });
-      }
+      await Receipt.updateOne({ _id: receiptId }, { $set: { orders: created.map(o => o._id) } }, { session });
       return created;
     });
-  } catch (error) {
-    if (simulation && error.code === 11000) return res.status(409).json({ message: "Duplicate test attempt. Check My Orders." });
-    throw error;
   } finally { await session.endSession(); }
   const single = orders.length === 1;
   res.status(201).json({

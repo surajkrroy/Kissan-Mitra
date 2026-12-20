@@ -3,6 +3,7 @@ import { createContext } from 'react'
 export const SessionContext = createContext({ user: null })
 
 export function clearSession({ explicit = false } = {}) {
+  sessionStorage.removeItem('km_checkout_draft')
   localStorage.removeItem('km_token')
   localStorage.removeItem('km_user')
   if (explicit) window.location.replace('/login')
@@ -71,10 +72,17 @@ export const productApi = {
 
 
 export const orderApi = {
-  create: (data) =>
+  create: (data, id) =>
     apiRequest('/orders', {
       method: 'POST',
+      headers: { 'Idempotency-Key': id },
+      signal: AbortSignal.timeout(20000),
       body: JSON.stringify(data),
+    }),
+
+  attempt: (id, close = false) =>
+    apiRequest('/orders/attempts/' + encodeURIComponent(id) + (close ? '/close' : ''), {
+      method: close ? 'POST' : 'GET', signal: AbortSignal.timeout(10000),
     }),
 
   mine: () => apiRequest('/orders/mine'),

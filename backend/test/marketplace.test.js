@@ -118,6 +118,7 @@ test('order and inventory lifecycle', {
     await request('GET', 'admin/overview', staff, undefined, 403)
   })
   const buy = (price, status) => request('POST', 'orders', buyer, {
+    attemptId: randomUUID(),
     items: [{ productId: id, quantityKg: 5, expectedPricePerKg: price }],
     deliveryAddress: 'Test address Ranchi',
   }, status)
@@ -214,6 +215,37 @@ test('order and inventory lifecycle', {
     assert.equal(posts, 3)
     assert.equal((await request('GET', path)).data.quantityKg, 3)
     await request('PATCH', 'orders/' + order._id + '/status', farmer, { status: 'cancelled' })
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+  })
+  await t.test('COD is buyer-scoped, survives lost responses and serializes concurrent retries', async () => {
+    const attemptId = randomUUID()
+    const payload = { items: [{ productId: id, quantityKg: 2 }], deliveryAddress: 'Test address Ranchi' }
+    const lookup = 'orders/attempts/' + attemptId
+    await request('POST', 'orders', buyer, payload, 400)
+    await request('POST', 'orders', buyer, { ...payload, attemptId: 'bad' }, 400)
+    const send = async () => {
+      const response = await fetch(root + '/api/v1/orders', {
+        method: 'POST', body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + buyer, 'Idempotency-Key': attemptId },
+      })
+      assert.equal(response.status, 201)
+      return (await response.json()).data._id
+    }
+    const results = await Promise.all(Array.from({ length: 6 }, send))
+    assert.equal(new Set(results).size, 1)
+    assert.equal(await send(), results[0])
+    assert.equal((await request('GET', path)).data.quantityKg, 3)
+    assert.deepEqual((await request('GET', lookup, buyer)).orderIds, [results[0]])
+    assert.equal((await request('GET', lookup, staff)).state, 'unknown')
+    await request('GET', lookup, farmer, undefined, 403)
+    await request('POST', lookup + '/close', buyer, {}, 409)
+    await request('POST', 'orders', buyer, { ...payload, attemptId, deliveryAddress: 'Another address' }, 409)
+    await request('PATCH', 'orders/' + results[0] + '/status', farmer, { status: 'cancelled' })
+    assert.equal(await send(), results[0])
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+    const closed = randomUUID()
+    await request('POST', 'orders/attempts/' + closed + '/close', buyer, {})
+    await request('POST', 'orders', buyer, { ...payload, attemptId: closed }, 409)
     assert.equal((await request('GET', path)).data.quantityKg, 5)
   })
   const beforeSale = (await request('GET', path)).data

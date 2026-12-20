@@ -3,6 +3,23 @@ import { useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest, orderApi, SessionContext } from '../services/apiClient'
 
+const draftKey = 'km_checkout_draft'
+
+function stored(storage, name) {
+  try { return JSON.parse(storage.getItem(name)) } catch { return null }
+}
+
+function forget(name, id) {
+  if (stored(localStorage, name)?.id === id) localStorage.removeItem(name)
+  if (stored(sessionStorage, draftKey)?.id === id) sessionStorage.removeItem(draftKey)
+}
+
+function finish(key, name, attempt) {
+  if (stored(localStorage, name)?.id !== attempt.id) return
+  if (JSON.stringify(readCart(key)) === attempt.cart) localStorage.removeItem(key)
+  forget(name, attempt.id)
+}
+
 function Checkout() {
   const { user } = useContext(SessionContext)
   const key = cartKey(user)
@@ -20,7 +37,29 @@ function Checkout() {
   const [lab, setLab] = useState(false)
   const [simulator, setSimulator] = useState(false)
   const [method, setMethod] = useState('cod')
-  const [attemptId] = useState(() => crypto.randomUUID?.())
+  const pendingKey = 'km_pending_' + key
+  const [pending, setPending] = useState(() => stored(localStorage, pendingKey))
+  const [check, setCheck] = useState(0)
+  const draft = pending && stored(sessionStorage, draftKey)
+  const retryable = draft?.id === pending?.id && draft?.owner === key
+
+  useEffect(() => {
+    if (!pending) return
+    let active = true
+    orderApi.attempt(pending.id).then(result => {
+      if (!active) return
+      if (result.state === 'placed') {
+        finish(key, pendingKey, pending)
+        navigate('/orders', { replace: true })
+      } else if (result.state === 'closed') {
+        forget(pendingKey, pending.id)
+        setPending(null)
+      }
+    }).catch(() => {
+      if (active) setError('Unable to check this attempt. Reconnect and check again.')
+    })
+    return () => { active = false }
+  }, [pending, check, key, pendingKey, navigate])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -32,11 +71,12 @@ function Checkout() {
 
   useEffect(() => {
     function sync(event) {
+      if (event.key === pendingKey || event.key === null) setPending(stored(localStorage, pendingKey))
       if (event.key === key || event.key === null) setCartItems(readCart(key))
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [key])
+  }, [key, pendingKey])
 
 
   const total = cartItems.reduce(
@@ -132,21 +172,66 @@ function Checkout() {
       setError('Delivery details are too long. Please shorten the address.')
       return
     }
+    const payment = method === 'cod' || method === 'upi-lab'
+      ? { paymentMethod: method } : { paymentMethod: 'simulator', scenario: method }
+    const data = { items, deliveryAddress, ...payment }
     setLoading(true)
     try {
-      const payment = method === 'upi-lab'
-        ? { paymentMethod: method, attemptId }
-        : method === 'cod' ? {} : { paymentMethod: 'simulator', scenario: method, attemptId }
-      await orderApi.create({ items, deliveryAddress, ...payment })
-      if (JSON.stringify(readCart(key)) === JSON.stringify(cartItems)) {
-        localStorage.removeItem(key)
+      const reserve = () => {
+        const existing = stored(localStorage, pendingKey)
+        if (existing) {
+          setPending(existing)
+          return null
+        }
+        const cart = JSON.stringify(cartItems)
+        if (JSON.stringify(readCart(key)) !== cart) throw Error('Cart changed. Review it before submitting.')
+        const attempt = { id: crypto.randomUUID(), cart, method, total }
+        // Keep the address in this tab only. Other tabs can check the receipt.
+        sessionStorage.setItem(draftKey, JSON.stringify({ id: attempt.id, owner: key, data }))
+        localStorage.setItem(pendingKey, JSON.stringify(attempt))
+        return attempt
       }
+      const attempt = navigator.locks ? await navigator.locks.request(pendingKey, reserve) : reserve()
+      if (attempt) await send(attempt, data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function send(attempt, data) {
+    try {
+      const result = await orderApi.create(data, attempt.id)
+      if (!result.success || !result.data) throw Error('Unconfirmed checkout')
+      finish(key, pendingKey, attempt)
       navigate('/orders', { replace: true })
     } catch (err) {
-      setError(
-        err?.message ||
-          'Unable to place your order. Please check your login and try again.'
-      )
+      if ([400, 422].includes(err.status) && !pending) {
+        forget(pendingKey, attempt.id)
+        setError(err.message)
+      } else {
+        setPending(attempt)
+        setCheck(n => n + 1)
+        setError(err.status ? err.message : 'Response interrupted. Check the order before retrying.')
+      }
+    }
+  }
+
+  async function recover(close) {
+    setLoading(true)
+    setError('')
+    try {
+      if (close) {
+        const result = await orderApi.attempt(pending.id, true)
+        if (result.state !== 'closed') throw Error('Check order status again.')
+        forget(pendingKey, pending.id)
+        setPending(null)
+      } else if (retryable) {
+        await send(pending, draft.data)
+      }
+    } catch (err) {
+      setError(err.message)
     } finally {
       setLoading(false)
     }
@@ -164,7 +249,22 @@ function Checkout() {
       </section>
 
       <section className="max-w-7xl mx-auto px-6 py-10">
-        {cartItems.length === 0 ? (
+        {pending ? (
+          <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 shadow-sm">
+            <h2 className="text-xl font-bold">Check your previous checkout</h2>
+            <p className="mt-3">₹{formatPrice(pending.total)} · {pending.method === 'cod' ? 'Cash on delivery' : 'Test payment'}</p>
+            <p className="my-3 text-gray-600">We check for an existing order before starting another checkout. Closing an attempt blocks late submissions and keeps your cart.</p>
+            {pending.method === 'upi-lab' && <p>Check your demo ledger first. Closing does not refund demo funds.</p>}
+            {error && <p role="alert" className="my-3 text-red-700">{error}</p>}
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              <button disabled={loading} className="rounded-lg bg-green-700 px-4 py-2 text-white" onClick={() => { setError(''); setCheck(n => n + 1) }}>Check status</button>
+              {retryable && JSON.stringify(cartItems) === pending.cart &&
+                <button disabled={loading} className="font-semibold text-green-800" onClick={() => recover(false)}>Retry same checkout</button>}
+              <button disabled={loading} className="underline" onClick={() => recover(true)}>Close attempt</button>
+              <Link to="/orders" className="underline">My Orders</Link>
+            </div>
+          </div>
+        ) : cartItems.length === 0 ? (
           <div className="bg-white rounded-2xl shadow-sm p-8 text-center">
             <h2 className="text-2xl font-bold text-gray-900">
               Your cart is empty
@@ -285,7 +385,7 @@ function Checkout() {
                       onChange={() => { setMethod('cod'); setError('') }} />
                     <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
                   </label>
-                  {lab && attemptId && (
+                  {lab && (
                     <label className="mt-4 flex items-start gap-3 rounded-xl border border-indigo-300 bg-indigo-50 p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'upi-lab'} disabled={loading}
                         onChange={() => { setMethod('upi-lab'); setError('') }} />
@@ -295,7 +395,7 @@ function Checkout() {
                       </span>
                     </label>
                   )}
-                  {simulator && attemptId && (
+                  {simulator && (
                     <fieldset disabled={loading} className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
                       <legend className="px-2 font-semibold text-amber-900">Local payment simulator</legend>
                       <p className="text-sm text-amber-950">No money moves. Approval creates local orders and reduces local stock. Use dummy delivery details.</p>
