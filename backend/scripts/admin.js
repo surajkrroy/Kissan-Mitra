@@ -42,7 +42,12 @@ async function main() {
     console.log(active ? 'Use the existing admin login.' : 'Existing admins are inactive. Contact the project owner.')
     return
   }
-  if (!process.stdin.isTTY || !process.stdout.isTTY || process.argv.includes('--check')) return
+  if (process.argv.includes('--check')) return
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    console.log('Interactive terminal required. Run node scripts/admin.js directly in PowerShell.')
+    return
+  }
+  console.log('Setup ready. Type the new admin name below, then press Enter.')
 
   let hidden = false
   const output = new Writable({
@@ -55,18 +60,23 @@ async function main() {
   const abort = new AbortController()
   rl.on('SIGINT', () => abort.abort())
   async function ask(prompt, secret = false) {
+    // Let readline redraw visible prompts when it clears the input line.
+    if (!secret) return rl.question(prompt, { signal: abort.signal })
     process.stdout.write(prompt)
-    hidden = secret
+    hidden = true
     try {
       return await rl.question('', { signal: abort.signal })
     } finally {
       hidden = false
-      if (secret) process.stdout.write('\n')
+      process.stdout.write('\n')
     }
   }
   try {
     const name = await ask('New admin name (Enter to skip): ')
-    if (!name.trim()) return
+    if (!name.trim()) {
+      console.log('Empty name. Setup skipped.')
+      return
+    }
     const email = (await ask('New admin email: ')).trim().toLowerCase()
     const password = await ask('Password (hidden, 12+ characters): ', true)
     if (password !== await ask('Confirm password (hidden): ', true)) {
