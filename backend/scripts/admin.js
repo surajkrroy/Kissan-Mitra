@@ -29,12 +29,42 @@ async function createAdmin(name, email, password) {
   })
 }
 
+// Only print known diagnostic labels. Driver messages can contain connection details.
+function diagnosis(err) {
+  const errors = [err, ...Array.from(err.reason?.servers?.values?.() || [], s => s.error)]
+  const codes = errors.flatMap(e => [e?.code, e?.cause?.code, e?.cause?.cause?.code]).filter(Boolean)
+  const has = (...values) => values.some(code => codes.includes(code))
+  if (err.code === 'NO_URI') return 'CONFIG: MONGO_URI missing in backend/.env'
+  if (err.name === 'MongoParseError') return 'CONFIG: invalid MongoDB connection string'
+  if (has(11000)) return 'CONFLICT: account already exists. Run the read-only check.'
+  if (has(13)) return 'PERMISSION: database user lacks access for this operation.'
+  if (has(18) || errors.some(e => /authentication failed|bad auth/i.test(e?.message))) {
+    return 'AUTH: verify Atlas database credentials.'
+  }
+  if (has('ENOTFOUND', 'EAI_AGAIN', 'ENODATA', 'ESERVFAIL')) return 'DNS: cluster name lookup failed.'
+  if (has('ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR')) {
+    return 'TLS: ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR. Compare current public IP with Atlas IP Access List.'
+  }
+  if (codes.some(c => /^(ERR_TLS|ERR_SSL|CERT_|UNABLE_TO_)/.test(c))) {
+    return 'TLS: secure connection failed. Check system clock and network.'
+  }
+  if (has('ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ENETUNREACH') ||
+      err.name === 'MongooseServerSelectionError' || err.name === 'MongoServerSelectionError') {
+    return 'NETWORK: cluster unreachable. Check Atlas status, IP access and network.'
+  }
+  if (has(20)) return 'TRANSACTION: check replica set support.'
+  return 'UNKNOWN: operation failed. No credentials printed.'
+}
+
+let stage = 'configuration'
 async function main() {
   require('dotenv').config({ path: join(__dirname, '../.env'), quiet: true })
-  if (!process.env.MONGO_URI) throw new Error('missing configuration')
+  if (!process.env.MONGO_URI) throw Object.assign(new Error(), { code: 'NO_URI' })
+  stage = 'connect'
   await mongoose.connect(process.env.MONGO_URI, {
     autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 10000,
   })
+  stage = 'read admin count'
   const db = mongoose.connection.name
   const { total, active } = await adminStatus()
   console.log('Database:', db, '| Admins:', total, '| Active:', active)
@@ -49,6 +79,7 @@ async function main() {
   }
   console.log('Setup ready. Type the new admin name below, then press Enter.')
 
+  stage = 'input'
   let hidden = false
   const output = new Writable({
     write(chunk, encoding, done) {
@@ -84,7 +115,11 @@ async function main() {
       return
     }
     console.log('Create first admin for', email, 'in', db)
-    if (await ask('Type CREATE to confirm: ') !== 'CREATE') return
+    if (await ask('Type CREATE to confirm: ') !== 'CREATE') {
+      console.log('Setup cancelled. No changes.')
+      return
+    }
+    stage = 'create admin'
     console.log(await createAdmin(name, email, password))
   } finally {
     rl.close()
@@ -94,8 +129,8 @@ async function main() {
 if (require.main === module) {
   main().catch(err => {
     if (err.name === 'AbortError') return
-    console.error(err.code === 11000 ? 'Account conflict. Check existing accounts.' :
-      'Admin check or creation failed. Verify backend/.env, Atlas access and database permissions.')
+    console.error('Admin setup [' + stage + '] ' + diagnosis(err))
+    if (stage === 'create admin') console.error('Run npm run admin -- --check before trying again.')
     process.exitCode = 1
   }).finally(() => mongoose.disconnect())
 }
