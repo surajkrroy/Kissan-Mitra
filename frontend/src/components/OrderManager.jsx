@@ -125,6 +125,11 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
                   </li>
                 ))}
               </ul>
+              {order.testPaymentId && (
+                <p className="mt-3 text-sm font-semibold text-amber-800">
+                  Local test · {order.status === 'cancelled' ? 'Voided' : 'Simulated approval'} · No payment due
+                </p>
+              )}
               <p className="font-bold">{readOnly ? 'Your subtotal' : 'Total'} {money.format(order.totalAmount)}</p>
               <p className="mt-2 text-sm text-gray-700">Delivery · {order.deliveryAddress}</p>
               {admin && <Link to={'/order-tracking?id=' + order._id}

@@ -110,6 +110,12 @@ Open /mandi-prices or GET /api/v1/mandi-prices. Optional parameters are state, d
 
 Each server caches up to 100 pages in memory for 15 minutes. If refresh fails, a warning identifies saved results fetched less than 24 hours ago. Without usable results the API returns 503. Other marketplace routes still work. Run npm test from backend for fixture tests. A valid key is needed for a live provider check.
 
+## Local payment simulator
+
+Run `npm run both` from backend. On port 5000 sign in as a local buyer, add a local listing and open Checkout. Enter dummy delivery details. Cash on delivery remains the default. Select Decline or Cancel and run the test to keep the cart and stock unchanged. Approve creates local orders, clears the cart and deducts local inventory. Cancelling a placed test order as its farmer restores stock and marks that order void. Test orders are included in local dashboard counts.
+
+This simulator uses no payment credentials or external provider. It is enabled only by the local launcher. The network site on port 5001 and standard server reject simulated payments. A receipt groups the split orders and protects retries with the same attempt ID while checkout remains mounted. After an interrupted request check My Orders before reloading or starting a new checkout.
+
 ## Remaining work
 
 - The homepage has illustrative crop cards. The marketplace uses database listings. Verify the daily mandi feed with a configured key before release.

@@ -6,6 +6,20 @@ const Product = require("../catalogue/product.model");
 const Order = require("./order.model");
 router.use(authenticate);
 
+router.get("/payment-options", allowRoles("buyer"), (req, res) => {
+  res.set("Cache-Control", "private, no-store").json({ simulator: req.app.locals.paymentSimulator === true });
+});
+
+// Only the local launcher enables simulated payments. A single receipt covers
+// every farmer in one checkout and is committed in the same transaction.
+function receiptModel() {
+  return mongoose.models.TestReceipt || mongoose.model("TestReceipt", new mongoose.Schema({
+    _id: String,
+    request: String,
+    orders: [mongoose.Schema.Types.ObjectId],
+  }, { versionKey: false }));
+}
+
 function totalFor(items) {
   return Math.round(items.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
 }
@@ -25,7 +39,16 @@ function farmerView(order, farmerId) {
 }
 
 router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
-  const { items, deliveryAddress } = req.body;
+  const { items, deliveryAddress, paymentMethod = "cod", attemptId, scenario } = req.body || {};
+  const simulation = paymentMethod === "simulator";
+  if (simulation && req.app.locals.paymentSimulator !== true) {
+    return res.status(403).json({ message: "Test payments are available only on the local site." });
+  }
+  if (simulation ? (typeof attemptId !== "string" || !/^[a-f0-9-]{36}$/.test(attemptId) ||
+      !["approve", "decline", "cancel"].includes(scenario)) :
+      (paymentMethod !== "cod" || scenario !== undefined || attemptId !== undefined)) {
+    return res.status(422).json({ message: "Invalid payment option." });
+  }
   if (!Array.isArray(items) || !items.length || items.length > 30 || typeof deliveryAddress !== "string" || deliveryAddress.trim().length < 8) return res.status(422).json({ success: false, message: "Provide order items and a complete delivery address" });
   const normalized = new Map();
   const expectedPrices = new Map();
@@ -42,10 +65,27 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     }
     normalized.set(key, (normalized.get(key) || 0) + Number(item.quantityKg));
   }
+  if (simulation && scenario !== "approve") {
+    const reason = scenario === "cancel" ? "cancelled" : "declined";
+    return res.status(422).json({ message: "Test payment " + reason + ". No order placed. Your cart is unchanged." });
+  }
+  const receiptId = simulation ? req.user.id + ":" + attemptId : null;
+  const receipt = simulation && receiptModel();
+  const fingerprint = simulation && require("node:crypto").createHash("sha256")
+    .update(JSON.stringify([items, deliveryAddress.trim()])).digest("hex");
   const session = await mongoose.startSession();
   let orders;
   try {
     orders = await session.withTransaction(async () => {
+      if (simulation) {
+        const prior = await receipt.findById(receiptId).session(session);
+        if (prior) {
+          if (prior.request !== fingerprint) {
+            throw Object.assign(new Error("Test checkout already used. Review your orders."), { statusCode: 409 });
+          }
+          return Order.find({ _id: { $in: prior.orders }, buyer: req.user.id }).session(session);
+        }
+      }
       const groups = new Map();
       for (const [productId, quantityKg] of normalized) {
         const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { returnDocument: "after", session });
@@ -72,13 +112,21 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
       }
       const documents = Array.from(groups.values(), items => ({
         buyer: req.user.id,
+        ...(simulation && { testPaymentId: attemptId }),
         items,
         totalAmount: totalFor(items),
         deliveryAddress: deliveryAddress.trim(),
         statusHistory: [{ status: "placed", by: req.user.id }],
       }));
-      return Order.create(documents, { session, ordered: true });
+      const created = await Order.create(documents, { session, ordered: true });
+      if (simulation) {
+        await receipt.create([{ _id: receiptId, request: fingerprint, orders: created.map(o => o._id) }], { session });
+      }
+      return created;
     });
+  } catch (error) {
+    if (simulation && error.code === 11000) return res.status(409).json({ message: "Duplicate test attempt. Check My Orders." });
+    throw error;
   } finally { await session.endSession(); }
   const single = orders.length === 1;
   res.status(201).json({

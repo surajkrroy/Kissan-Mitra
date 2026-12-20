@@ -137,6 +137,11 @@ function Orders() {
                       ))}
                     </div>
 
+                    {order.testPaymentId && (
+                      <p className="mt-3 text-sm font-semibold text-amber-800">
+                        Local test · {order.status === 'cancelled' ? 'Voided' : 'Simulated approval'} · No payment due
+                      </p>
+                    )}
                     <p className="mt-4 font-bold text-green-700">
                       Order Total: ₹{Number(order.totalAmount).toFixed(2)}
                     </p>

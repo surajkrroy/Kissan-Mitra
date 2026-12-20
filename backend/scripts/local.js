@@ -136,7 +136,10 @@ async function main() {
     const [code] = await once(setup, 'exit')
     if (code !== 0) throw new Error('Local admin setup did not complete.')
   }
-  server = require('../src/app').listen(5000, '127.0.0.1')
+  const app = require('../src/app')
+  // This flag stays in the local process. The network server never inherits it.
+  app.locals.paymentSimulator = true
+  server = app.listen(5000, '127.0.0.1')
   await once(server, 'listening')
   if (both) {
     console.log('Local site ready: http://localhost:5000/login')

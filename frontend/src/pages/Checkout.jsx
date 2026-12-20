@@ -1,7 +1,7 @@
 import { cartKey, readCart } from '../services/cart'
 import { useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { orderApi, SessionContext } from '../services/apiClient'
+import { apiRequest, orderApi, SessionContext } from '../services/apiClient'
 
 function Checkout() {
   const { user } = useContext(SessionContext)
@@ -17,6 +17,17 @@ function Checkout() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const [simulator, setSimulator] = useState(false)
+  const [method, setMethod] = useState('cod')
+  const [attemptId] = useState(() => crypto.randomUUID?.())
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest('/orders/payment-options', { signal: controller.signal })
+      .then(data => setSimulator(data.simulator === true))
+      .catch(() => setSimulator(false))
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     function sync(event) {
@@ -122,7 +133,8 @@ function Checkout() {
     }
     setLoading(true)
     try {
-      await orderApi.create({ items, deliveryAddress })
+      const payment = method === 'cod' ? {} : { paymentMethod: 'simulator', scenario: method, attemptId }
+      await orderApi.create({ items, deliveryAddress, ...payment })
       if (JSON.stringify(readCart(key)) === JSON.stringify(cartItems)) {
         localStorage.removeItem(key)
       }
@@ -265,11 +277,26 @@ function Checkout() {
                     2. Payment Method
                   </h2>
 
-                  <div className="mt-5 rounded-xl border border-green-600 bg-green-50 p-4">
-                    <p className="font-semibold">Cash on Delivery</p>
-                    <p className="text-sm text-gray-600">Pay when your order arrives.</p>
-                  </div>
-                  <p className="mt-3 text-sm text-gray-600">Online payment is currently unavailable.</p>
+                  <label className="mt-5 flex items-center gap-3 rounded-xl border border-green-600 bg-green-50 p-4">
+                    <input type="radio" name="method" checked={method === 'cod'} disabled={loading}
+                      onChange={() => { setMethod('cod'); setError('') }} />
+                    <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
+                  </label>
+                  {simulator && attemptId && (
+                    <fieldset disabled={loading} className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
+                      <legend className="px-2 font-semibold text-amber-900">Local payment simulator</legend>
+                      <p className="text-sm text-amber-950">No money moves. Approval creates local orders and reduces local stock. Use dummy delivery details.</p>
+                      <div className="mt-3 flex flex-wrap gap-4">
+                        {['approve', 'decline', 'cancel'].map(option => (
+                          <label className="flex items-center gap-2 font-medium capitalize" key={option}>
+                            <input type="radio" name="method" checked={method === option}
+                              onChange={() => { setMethod(option); setError('') }} />
+                            {option}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
                 </div>
               </div>
 
@@ -351,7 +378,7 @@ function Checkout() {
                     disabled={loading || cartItems.length === 0}
                     className="mt-6 w-full px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'Placing Order...' : 'Place Order'}
+                    {loading ? 'Processing…' : method === 'cod' ? 'Place Order' : 'Run test payment'}
                   </button>
 
                   <Link

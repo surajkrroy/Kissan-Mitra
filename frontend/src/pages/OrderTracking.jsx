@@ -136,6 +136,11 @@ function TrackingDetails({ id }) {
               {order.canUpdateStatus === false ? 'Your subtotal' : 'Order total'}
               <span>{price.format(order.totalAmount)}</span>
             </p>
+            {order.testPaymentId && (
+              <p className="mt-3 text-sm font-semibold text-amber-800">
+                Local test · {order.status === 'cancelled' ? 'Voided' : 'Simulated approval'} · No payment due
+              </p>
+            )}
             <h3 className="mt-6 font-semibold">Delivery address</h3>
             <p className="mt-1 whitespace-pre-line text-gray-600">{order.deliveryAddress}</p>
           </section>

@@ -132,6 +132,45 @@ test('order and inventory lifecycle', {
     await request('GET', path, null, undefined, 404)
     await request('PATCH', path, farmer, { status: 'active' })
   })
+  await t.test('payment simulator is disabled by default and rejects unsupported methods', async () => {
+    assert.equal((await request('GET', 'orders/payment-options', buyer)).simulator, false)
+    await request('POST', 'orders', buyer, { paymentMethod: 'simulator' }, 403)
+    await request('POST', 'orders', buyer, { paymentMethod: 'paid' }, 422)
+    await request('GET', 'orders/payment-options', farmer, undefined, 403)
+  })
+  await t.test('local simulation handles declines, cancellation, split orders, retries and stock', async () => {
+    app.locals.paymentSimulator = true
+    try {
+      assert.equal((await request('GET', 'orders/payment-options', buyer)).simulator, true)
+      const other = await register('other', 'farmer')
+      const second = (await request('POST', 'products', other, product, 201)).data._id
+      const payload = {
+        paymentMethod: 'simulator', attemptId: randomUUID(), scenario: 'approve',
+        deliveryAddress: 'Test address Ranchi', totalAmount: 1,
+        items: [id, second].map(productId => ({ productId, quantityKg: 2, expectedPricePerKg: 20 })),
+      }
+      for (const scenario of ['decline', 'cancel', 'paid']) {
+        await request('POST', 'orders', buyer, { ...payload, scenario }, 422)
+      }
+      assert.equal((await request('GET', 'orders/mine', buyer)).data.length, 0)
+      assert.equal((await request('GET', path)).data.quantityKg, 5)
+      const result = (await request('POST', 'orders', buyer, payload, 201)).data
+      assert.equal(result.length, 2)
+      assert.ok(result.every(o => o.totalAmount === 40 && o.testPaymentId === payload.attemptId))
+      const replay = (await request('POST', 'orders', buyer, payload, 201)).data
+      assert.deepEqual(replay.map(o => o._id).sort(), result.map(o => o._id).sort())
+      await request('POST', 'orders', buyer, { ...payload, deliveryAddress: 'Changed address' }, 409)
+      assert.equal((await request('GET', path)).data.quantityKg, 3)
+      for (const o of result) {
+        await request('PATCH', 'orders/' + o._id + '/status',
+          o.items[0].product === id ? farmer : other, { status: 'cancelled' })
+      }
+      assert.equal((await request('GET', path)).data.quantityKg, 5)
+      assert.equal((await request('GET', 'products/' + second)).data.quantityKg, 5)
+    } finally {
+      delete app.locals.paymentSimulator
+    }
+  })
   const beforeSale = (await request('GET', path)).data
   const order = (await buy(20, 201)).data
   await t.test('stale farmer form cannot overwrite a sale', async () => {
