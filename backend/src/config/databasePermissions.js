@@ -1,0 +1,77 @@
+// Runtime baseline for pre-provisioned collections. Index creation and local
+// development bootstrap are separate from the deployed service's privileges.
+const required = {
+  users: ['find', 'insert', 'listIndexes'],
+  products: ['find', 'insert', 'update', 'remove', 'listIndexes'],
+  orders: ['find', 'insert', 'update', 'listIndexes'],
+  testreceipts: ['find', 'insert', 'update', 'listIndexes'],
+}
+
+function assess(auth, database) {
+  const missing = []
+  const review = new Set()
+  const grants = auth?.authenticatedUserPrivileges
+  if (!Array.isArray(auth?.authenticatedUsers) || auth.authenticatedUsers.length !== 1 ||
+      !Array.isArray(grants)) {
+    return { known: false, missing, review: ['Cannot verify privileges for a single authenticated identity.'] }
+  }
+  const granted = Object.fromEntries(Object.keys(required).map(name => [name, new Set()]))
+  for (const grant of grants) {
+    const resource = grant?.resource
+    if (!resource || !Array.isArray(grant.actions) || !grant.actions.every(a => typeof a === 'string')) {
+      return { known: false, missing: [], review: ['Unrecognized privilege data.'] }
+    }
+    const actions = grant.actions
+    if (!actions.length) continue
+    if (actions.some(a => ['anyAction', 'dropDatabase', 'dropCollection', 'dropIndex', 'renameCollectionSameDB'].includes(a))) {
+      review.add('Destructive schema privileges.')
+    }
+    if (actions.some(a => /User|Role|^anyAction$|^shutdown$|^setParameter$/.test(a))) {
+      review.add('Account, role or server administration privileges.')
+    }
+    if (actions.some(a => ['createIndex', 'createCollection', 'collMod'].includes(a))) {
+      review.add('Schema management privileges beyond deployed runtime needs.')
+    }
+    if (typeof resource.system_buckets === 'string') {
+      review.add('Time-series bucket privileges outside application needs.')
+      continue
+    }
+    if (resource.cluster === true) {
+      review.add('Cluster-level privileges.')
+      continue
+    }
+    const all = resource.anyResource === true
+    const { db, collection } = resource
+    if (!all && (typeof db !== 'string' || typeof collection !== 'string')) {
+      return { known: false, missing: [], review: ['Unrecognized privilege scope.'] }
+    }
+    if (all || db !== database) review.add('Access outside the application database.')
+    if (!all && db !== '' && db !== database) continue
+    if (all || collection === '') review.add('Database-wide collection access.')
+    else if (!Object.hasOwn(required, collection)) review.add('Access to additional collections.')
+    for (const [name, expected] of Object.entries(required)) {
+      if (!all && collection !== '' && collection !== name) continue
+      for (const action of actions) {
+        if (action === 'anyAction') expected.forEach(value => granted[name].add(value))
+        else granted[name].add(action)
+        if (!expected.includes(action)) review.add('Extra actions on application collections.')
+        if ((action === 'remove' || action === 'anyAction') && name !== 'products') {
+          review.add('Delete allowed on ' + name + '.')
+        }
+      }
+    }
+  }
+  for (const [name, expected] of Object.entries(required)) {
+    for (const action of expected) {
+      if (!granted[name].has(action)) missing.push(name + '.' + action)
+    }
+  }
+  return { known: true, missing, review: [...review] }
+}
+
+async function audit(client) {
+  const result = await client.db('admin').command({ connectionStatus: 1, showPrivileges: true }, { timeoutMS: 10000 })
+  return assess(result.authInfo, client.db().databaseName)
+}
+
+module.exports = { assess, audit }

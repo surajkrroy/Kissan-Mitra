@@ -116,6 +116,23 @@ From backend, use `npm run db:check` in a separate terminal. It reads the config
 
 The local launcher selects its own URI. The network launcher rejects deployment configurations. Existing development configurations can omit KM_ENV. NODE_ENV=production without KM_ENV selects production. Run staging and production with npm start and separate host secrets. The configured database must match the target. Neither deployed environment automatically creates collections or builds indexes during startup. Existing data is never copied by these scripts.
 
+### Database permission audit
+
+From backend, run `npm run db:permissions` using the configured MongoDB application identity. This is independent of the Kissan Mitra buyer, farmer and admin logins. The command requires TLS verification and reads [connectionStatus](https://www.mongodb.com/docs/manual/reference/command/connectionStatus/) with showPrivileges. It does not modify roles, read customer records, perform test writes or print account names, role names, hosts or URIs.
+
+The baseline assumes pre-created collections and indexes. These privileges cover current application operations and startup index checks.
+
+| Collection | Expected actions |
+| --- | --- |
+| users | find, insert, listIndexes |
+| products | find, insert, update, remove, listIndexes |
+| orders | find, insert, update, listIndexes |
+| testreceipts | find, insert, update, listIndexes |
+
+Exit 0 means the reported grants match the baseline. Exit 1 means the audit could not run. Exit 2 flags missing or broader permissions, unavailable metadata or a TLS issue. A built-in database-wide readWrite role may cover all required operations and still produce REVIEW. Extra schema permissions can be intentional for development bootstrap. Use a separate migration identity for deployment. Do not grant administrative privileges just to make the check work.
+
+The audit is advisory. It does not test real writes, Atlas project access, cluster restrictions, IP allowlists, backups, or user roles in the website. Review those independently. Before replacing an existing credential, test the candidate against an isolated staging database with db:check, db:permissions and a disposable account checkout and cancellation. Keep the previous deployment settings available for rollback until the replacement is verified.
+
 ### Existing development indexes
 
 For the existing development database, first run `npm run db:check` in backend. If the only missing definitions are the two product listing and two order history compound indexes (or a subset), run `npm run db:indexes -- kisanmitra` during a quiet period. This is an explicit database change. The script compares the configured database name with the command argument, skips unexpected schema differences, adds only missing allowlisted indexes and repeats the audit. It does not edit records, drop indexes or create missing collections in development. Builds consume database storage and can add temporary load. If interrupted, check again and rerun to add the remaining indexes. Use `npm run db:check` for an independent read-only confirmation. Do not change deployment settings to run this command.
