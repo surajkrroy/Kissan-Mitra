@@ -118,6 +118,11 @@ async function shutdown(code) {
 
 async function main() {
   if (both) buildSites()
+  // Import only the optional price feed key, preserving local database isolation.
+  const file = path.resolve(__dirname, "../.env")
+  if (!process.env.MANDI_API_KEY && fs.existsSync(file)) {
+    process.env.MANDI_API_KEY = require("dotenv").parse(fs.readFileSync(file)).MANDI_API_KEY || ""
+  }
   process.env.MONGO_URI = uri
   process.env.JWT_SECRET = randomBytes(48).toString('hex')
   process.env.NODE_ENV = 'development'

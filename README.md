@@ -102,9 +102,17 @@ Leave VITE_API_BASE_URL blank for a same-origin build. The production browser us
 
 Start with `npm --prefix backend start`. Use /api/health for readiness. Expect HTTP 200 with database connected, or HTTP 503 during disconnection. Set up HTTPS at the hosting layer. Confirm database access from the host. Test direct navigation to /orders and /farmer/dashboard and verify a checkout using disposable staging accounts before releasing.
 
+## Daily mandi reports
+
+The optional feed uses the Ministry of Agriculture and Farmers Welfare [daily mandi dataset](https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi). Generate your own API key through data.gov.in and set MANDI_API_KEY in backend/.env only. Keep this value out of Git, browser code and screenshots. Restart `npm run both` from backend. The two sites use the same public feed independently of their databases.
+
+Open /mandi-prices or GET /api/v1/mandi-prices. Optional parameters are state, district, market, commodity (exact report labels) and page (starts at 1, 20 records per page). Compare a result with the official report for the same arrival date, variety, grade and market. Prices are in rupees per quintal. Reporting dates may lag. The fetch timestamp indicates when the server received the report.
+
+Each server caches up to 100 pages in memory for 15 minutes. If refresh fails, a warning identifies saved results fetched less than 24 hours ago. Without usable results the API returns 503. Other marketplace routes still work. Run npm test from backend for fixture tests. A valid key is needed for a live provider check.
+
 ## Remaining work
 
-- The homepage has illustrative crop and mandi prices. The marketplace uses actual database listings. A live mandi feed is pending.
+- The homepage has illustrative crop cards. The marketplace uses database listings. Verify the daily mandi feed with a configured key before release.
 - Online payment gateway integration is pending.
 - Carts are stored per buyer in the current browser. Cross-device sync is pending.
 - Public hosting, production database connectivity, HTTPS and a post-deployment smoke test remain unverified.

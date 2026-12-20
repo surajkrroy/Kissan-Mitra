@@ -16,23 +16,7 @@ import Register from './pages/Register'
 import AdminDashboard from './pages/AdminDashboard'
 import FarmerDashboard from './pages/FarmerDashboard'
 
-function MandiPrices() {
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Navbar />
-
-      <div className="max-w-7xl mx-auto px-6 py-16">
-        <h1 className="text-4xl font-bold text-green-700">
-          Mandi Prices
-        </h1>
-
-        <p className="mt-3 text-gray-600">
-          Live mandi rates are unavailable. The homepage shows sample prices.
-        </p>
-      </div>
-    </div>
-  )
-}
+import MandiPrices from "./pages/MandiPrices"
 
 function About() {
   return (
