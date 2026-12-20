@@ -131,6 +131,8 @@ The baseline assumes pre-created collections and indexes. These privileges cover
 
 Exit 0 means the reported grants match the baseline. Exit 1 means the audit could not run. Exit 2 flags missing or broader permissions, unavailable metadata or a TLS issue. A built-in database-wide readWrite role may cover all required operations and still produce REVIEW. Extra schema permissions can be intentional for development bootstrap. Use a separate migration identity for deployment. Do not grant administrative privileges just to make the check work.
 
+For a read-only check before switching development credentials, run `npm run db:verify-dev` from backend in an interactive terminal. Use the new Atlas database password at the hidden prompt. This checks only `km_app_dev` on the configured Atlas SRV host and `kisanmitra`, with verified TLS and admin as the authentication database. It checks the authenticated identity, grants, snapshot reads and indexes. It does not save credentials, change .env or switch running servers. Never supply a password on the command line.
+
 The audit is advisory. It does not test real writes, Atlas project access, cluster restrictions, IP allowlists, backups, or user roles in the website. Review those independently. Before replacing an existing credential, test the candidate against an isolated staging database with db:check, db:permissions and a disposable account checkout and cancellation. Keep the previous deployment settings available for rollback until the replacement is verified.
 
 ### Existing development indexes

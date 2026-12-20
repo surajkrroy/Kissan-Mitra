@@ -12,6 +12,7 @@
     "local": "node scripts/local.js",
     "both": "node scripts/local.js --both",
     "db:check": "node scripts/database.js",
+    "db:verify-dev": "node scripts/permissions.js --verify-dev",
     "db:permissions": "node scripts/permissions.js",
     "db:backup": "node scripts/backup.js create",
     "db:restore-test": "node scripts/backup.js verify",

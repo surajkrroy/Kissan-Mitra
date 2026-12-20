@@ -69,8 +69,14 @@ function assess(auth, database) {
   return { known: true, missing, review: [...review] }
 }
 
-async function audit(client) {
+async function audit(client, expectedUser) {
   const result = await client.db('admin').command({ connectionStatus: 1, showPrivileges: true }, { timeoutMS: 10000 })
+  if (expectedUser) {
+    const users = result.authInfo?.authenticatedUsers
+    if (!Array.isArray(users) || users.length !== 1 || users[0]?.user !== expectedUser || users[0]?.db !== 'admin') {
+      return { known: false, missing: [], review: ['Unexpected authenticated identity.'] }
+    }
+  }
   return assess(result.authInfo, client.db().databaseName)
 }
 
