@@ -158,4 +158,22 @@ test('order and inventory lifecycle', {
     await request('PATCH', path, farmer, { quantityKg: 3 })
     assert.equal((await request('GET', path)).data.quantityKg, 3)
   })
+
+  await t.test('bootstrap creates only one admin and verifies login and dashboard access', async () => {
+    const { createAdmin, adminStatus } = require('../scripts/admin')
+    const password = randomUUID()
+    assert.deepEqual(await adminStatus(), { total: 0, active: 0 })
+    assert.match(await createAdmin('Existing', 'BUYER@example.test', password), /already registered/)
+    assert.equal((await request('GET', 'auth/me', buyer)).user.role, 'buyer')
+    const email = 'owner@example.test'
+    assert.match(await createAdmin('Owner', email, password), /Admin created/)
+    assert.match(await createAdmin('Another', 'second@example.test', password), /admin already exists/)
+    assert.deepEqual(await adminStatus(), { total: 1, active: 1 })
+    const login = await request('POST', 'auth/login', null, { email, password })
+    assert.equal(login.user.role, 'admin')
+    await request('GET', 'admin/overview', login.token)
+    await request('GET', 'admin/accounts', login.token)
+    await request('GET', 'admin/listings', login.token)
+    await request('GET', 'orders/mine', login.token)
+  })
 })

@@ -20,6 +20,12 @@ The overview shows open orders, active in-stock listings, registered farmers and
 
 The API checks the current database role for every admin request. Admin accounts must be provisioned separately by the project owner. There is no default admin password.
 
+### First admin setup
+
+The database owner can run `npm run admin -- --check` from the backend folder to see the database name and admin counts. This uses the backend MongoDB configuration. To set up the first admin, run `npm run admin` in a private interactive terminal. Verify the target database, use a separate unused email and enter a password of at least 12 characters and at most 72 UTF-8 bytes. Type `CREATE` only after confirming the email and database. Enter at the name prompt cancels setup.
+
+The command never promotes existing accounts and stops if any admin already exists, including an inactive admin. It reserves one bootstrap document ID so concurrent setup attempts cannot insert two accounts. No HTTP registration route is added. Use the normal login screen to verify the dashboard.
+
 ## Local development
 
 Use Node.js 24, npm and a transaction-capable MongoDB deployment. Use an Atlas cluster or a configured replica set. A standalone MongoDB server cannot run checkout transactions.
