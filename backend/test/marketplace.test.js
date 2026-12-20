@@ -30,7 +30,7 @@ test('orders require login and unknown API routes return JSON', async t => {
 // Always run against a new local replica set. Never use the developer's MONGO_URI.
 test('order and inventory lifecycle', {
   skip: !process.env.MONGOD_BIN && 'Set MONGOD_BIN to run the replica set integration suite',
-  timeout: 45000,
+  timeout: 90000,
 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'km-test-'))
   const replica = 'km' + randomUUID().replaceAll('-', '')
@@ -133,6 +133,27 @@ test('order and inventory lifecycle', {
         assert.ok(await db.collection(name).indexExists('createdAt_1'))
         assert.deepEqual(await db.collection(name).find().toArray(), [{ _id: 'fixture', quantityKg: 42 }])
       }
+    } finally { await client.close() }
+  })
+  await t.test('encrypted development backup restores all four collections into an isolated server', async () => {
+    const { capture, seal, open } = require('../scripts/backup')
+    const { restoreDrill } = require('../scripts/restoreDrill')
+    const client = await new mongoose.mongo.MongoClient('mongodb://' + host + '/kisanmitra?replicaSet=' + replica).connect()
+    try {
+      const db = client.db()
+      const secret = randomUUID()
+      await db.collection('users').insertOne({ email: 'backup@example.invalid', at: new Date() })
+      await db.collection('testreceipts').insertOne({ _id: 'example', orders: [new mongoose.Types.ObjectId()] })
+      await db.collection('orders').insertOne({ amount: 12.25, items: [{ quantity: 2 }] })
+      const data = await capture(client)
+      const bytes = seal(data, secret)
+      assert.ok(!bytes.includes('backup@example.invalid'))
+      assert.throws(() => open(bytes, randomUUID()), /Cannot open/)
+      const damaged = Buffer.from(bytes)
+      damaged[damaged.length - 1] ^= 1
+      assert.throws(() => open(damaged, secret), /Cannot open/)
+      assert.deepEqual(await restoreDrill(open(bytes, secret)), { users: 1, products: 1, orders: 2, testreceipts: 1 })
+      assert.deepEqual(await capture(client).then(s => s.rows), data.rows)
     } finally { await client.close() }
   })
   const root = await listen(t)
