@@ -126,6 +126,7 @@ async function main() {
   }
   process.env.MONGO_URI = uri
   process.env.JWT_SECRET = randomBytes(48).toString('hex')
+  process.env.KM_ENV = 'development'
   process.env.NODE_ENV = 'development'
   process.env.SERVE_FRONTEND = both ? 'true' : 'false'
   process.env.KM_BOTH = both ? '1' : '0'

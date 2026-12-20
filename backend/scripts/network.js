@@ -17,6 +17,7 @@ async function run() {
     console.error('Network site skipped. Check MONGO_URI and JWT_SECRET in backend/.env.')
     return stop(1)
   }
+  require('../src/config/databaseTarget').databaseTarget(process.env, true)
   process.env.CLIENT_URL = 'http://localhost:5001'
   process.env.SERVE_FRONTEND = 'true'
   process.env.KM_BOTH = '1'

@@ -11,6 +11,8 @@
     "admin": "node scripts/admin.js",
     "local": "node scripts/local.js",
     "both": "node scripts/local.js --both",
+    "db:check": "node scripts/database.js",
+    "db:indexes": "node scripts/database.js --prepare",
     "test": "node --test"
   },
   "engines": {

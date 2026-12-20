@@ -94,6 +94,7 @@ Leave VITE_API_BASE_URL blank for a same-origin build. The production browser us
 | Runtime setting | Value |
 | --- | --- |
 | NODE_ENV | production |
+| KM_ENV | staging or production, matching the database name |
 | SERVE_FRONTEND | true for the combined site, false for API only |
 | CLIENT_URL | Exact public HTTPS origin without trailing slash |
 | MONGO_URI | Connection string supplied by the host's secret manager |
@@ -101,6 +102,27 @@ Leave VITE_API_BASE_URL blank for a same-origin build. The production browser us
 | PORT | Host-assigned port, default 5000 |
 
 Start with `npm --prefix backend start`. Use /api/health for readiness. Expect HTTP 200 with database connected, or HTTP 503 during disconnection. Set up HTTPS at the hosting layer. Confirm database access from the host. Test direct navigation to /orders and /farmer/dashboard and verify a checkout using disposable staging accounts before releasing.
+
+## Database deployment checks
+
+From backend, use `npm run db:check` in a separate terminal. It reads the configured MONGO_URI and never starts a server. No collection, index or application data is written. It checks ping, topology, a snapshot read transaction across the four application collections and the index definitions. Exit 0 means these checks passed, 1 indicates a configuration or connection error and 2 lists missing collections or indexes. A review result does not block normal development. A pass cannot confirm write rights, backup policy, capacity or reachability from another machine.
+
+| Target | KM_ENV | NODE_ENV | Database |
+| --- | --- | --- | --- |
+| Local launcher | development | development | kisanmitra_local |
+| Existing network development site | development | development | kisanmitra |
+| Staging host | staging | production | kisanmitra_staging |
+| Production host | production | production | kisanmitra_production |
+
+The local launcher selects its own URI. The network launcher rejects deployment configurations. Existing development configurations can omit KM_ENV. NODE_ENV=production without KM_ENV selects production. Run staging and production with npm start and separate host secrets. The configured database must match the target. Neither deployed environment automatically creates collections or builds indexes during startup. Existing data is never copied by these scripts.
+
+### Release procedure
+
+1. Provision separate staging and production targets and credentials. Scope the runtime user to its own database and cluster, with application reads and writes and index inspection. Use a separate migration identity with collection and index creation privileges. Require verified TLS and restrict network access to the deployment host. Use different JWT secrets. Keep deployment secrets out of the laptop development file.
+2. Run the read-only check from staging. For a fresh staging database run `npm run db:indexes -- kisanmitra_staging` using migration credentials. This creates missing collections and indexes, including unique email, product search, sorted listings and order history. It never drops indexes. If a conflicting index, duplicate email or permission error stops preparation, review before retrying. Earlier successful operations remain. Repeat the read-only check with the runtime identity.
+3. On staging, use disposable accounts to verify registration, listing, checkout, cancellation, inventory restoration, authorization and server restart. Check query plans and response times with representative data. Never seed production with development records or lab receipts.
+4. Before production changes verify the actual backup plan, retention, last successful backup, restore access and acceptable data loss and downtime. Restore into an isolated target, validate collection counts, indexes and sample order totals, and record recovery time. Keep customer data restricted. Never restore over the source during a drill.
+5. After review, repeat the migration procedure for the exact production name with production credentials and a verified recovery point. Validate from the production host before sending traffic. Stop rollout on a failed check. Roll back the application version first when compatible and keep existing data and indexes intact.
 
 ## Daily mandi reports
 

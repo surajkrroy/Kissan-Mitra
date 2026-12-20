@@ -65,6 +65,42 @@ test('order and inventory lifecycle', {
   process.env.JWT_SECRET = randomUUID()
   await mongoose.connect(url + '?replicaSet=' + replica, { serverSelectionTimeoutMS: 8000 })
   await Promise.all(Object.values(mongoose.models).map(model => model.init()))
+  await t.test('read-only audit and repeatable index setup on a disposable replica', async () => {
+    const { checkConnection, missingIndexes, prepareIndexes } = require('../src/config/databaseChecks')
+    const { execFile } = require('node:child_process')
+    const run = require('node:util').promisify(execFile)
+    const uri = 'mongodb://' + host + '/km_readiness?replicaSet=' + replica
+    const client = await new mongoose.mongo.MongoClient(uri).connect()
+    const db = client.db()
+    const cli = (...args) => run(process.execPath, [join(__dirname, '../scripts/database.js'), ...args], {
+      env: { ...process.env, MONGO_URI: uri, NODE_ENV: 'development', KM_ENV: 'development' },
+    })
+    try {
+      await checkConnection(client)
+      assert.ok((await missingIndexes(db)).length)
+      await assert.rejects(cli(), error => error.code === 2 && error.stdout.includes('MISSING'))
+      await assert.rejects(cli('--prepare', 'km_readiness'), error => error.code === 1)
+      assert.deepEqual(await db.listCollections().toArray(), [])
+      await prepareIndexes(db)
+      await prepareIndexes(db)
+      assert.deepEqual(await missingIndexes(db), [])
+      assert.match((await cli()).stdout, /PASS .*Required collections/)
+      const users = db.collection('users')
+      await users.insertOne({ email: 'test@example.invalid' })
+      await assert.rejects(users.insertOne({ email: 'test@example.invalid' }), { code: 11000 })
+      for (const [name, filter, sort] of [
+        ['orders', { buyer: 'buyer' }, { createdAt: -1 }],
+        ['orders', { 'items.farmer': 'farmer' }, { createdAt: -1 }],
+        ['products', { status: 'active', quantityKg: { $gt: 0 } }, { createdAt: -1, _id: -1 }],
+        ['products', { farmer: 'farmer' }, { createdAt: -1, _id: -1 }],
+      ]) {
+        const plan = await db.collection(name).find(filter).sort(sort).explain('queryPlanner')
+        const winning = JSON.stringify(plan.queryPlanner.winningPlan)
+        assert.match(winning, /IXSCAN/)
+        assert.doesNotMatch(winning, /"stage":"SORT"/)
+      }
+    } finally { await client.close() }
+  })
   const root = await listen(t)
   async function request(method, path, token, body, status = 200) {
     const response = await fetch(root + '/api/v1/' + path, {
