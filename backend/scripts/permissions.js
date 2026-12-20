@@ -80,7 +80,7 @@ async function main() {
   } finally { await client.close() }
 }
 
-module.exports = { candidateClient }
+module.exports = { candidateClient, devUser }
 
 if (require.main === module) main().catch(error => {
   console.error('Permission audit unavailable:', diagnosis(error))

@@ -4,16 +4,17 @@ const { checkConnection, missingIndexes } = require('./databaseChecks')
 const diagnosis = require('./databaseError')
 
 async function connectDB() {
-  const { deployed } = databaseTarget()
+  const { deployed, client } = databaseTarget()
+  const provisioned = deployed || client.options.credentials?.username === "km_app_dev"
   try {
     await mongoose.connect(process.env.MONGO_URI, {
       serverSelectionTimeoutMS: 10000,
-      ...(deployed && { autoIndex: false, autoCreate: false }),
+      ...(provisioned && { autoIndex: false, autoCreate: false }),
     })
-    if (deployed) {
+    if (provisioned) {
       await checkConnection(mongoose.connection.getClient())
       if ((await missingIndexes(mongoose.connection.db)).length) {
-        throw new TargetError('Deployment schema incomplete. Run npm run db:check.')
+        throw new TargetError('Database schema incomplete. Run npm run db:check.')
       }
     } else {
       const hello = await mongoose.connection.db.admin().command({ hello: 1 })
