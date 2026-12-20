@@ -2,7 +2,7 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { spawn } = require('node:child_process')
+const { spawn, spawnSync, fork } = require('node:child_process')
 const { once } = require('node:events')
 const { randomBytes } = require('node:crypto')
 const { setTimeout: wait } = require('node:timers/promises')
@@ -18,7 +18,21 @@ const binary = process.env.MONGOD_BIN || (process.platform === 'win32'
   ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'MongoDB', 'Server', '9.0', 'bin', 'mongod.exe')
   : 'mongod')
 
-let child, server, stopping = false
+const both = process.argv.includes('--both')
+// Capture the original environment before selecting the local database.
+const networkEnv = both ? { ...process.env } : null
+let child, server, network, stopping = false
+
+function buildSites() {
+  const cwd = path.resolve(__dirname, '../../frontend')
+  const vite = path.join(cwd, 'node_modules/vite/bin/vite.js')
+  if (!fs.existsSync(vite)) throw new Error('Run npm ci in frontend first.')
+  const build = spawnSync(process.execPath, [vite, 'build', '--outDir', 'node_modules/km-both-build'], {
+    cwd, stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'production', VITE_API_BASE_URL: '/api/v1', VITE_KM_BOTH: '1' },
+  })
+  if (build.status !== 0) throw new Error('Frontend build failed.')
+}
 const stopped = () => child && (child.exitCode !== null || child.signalCode !== null)
 
 async function probe(port) {
@@ -84,6 +98,7 @@ async function prepare() {
 async function shutdown(code) {
   if (stopping) return
   stopping = true
+  if (network?.connected) network.disconnect()
   if (server?.listening) await new Promise(resolve => server.close(resolve))
   await mongoose.disconnect()
   if (child?.pid && !stopped()) {
@@ -102,11 +117,13 @@ async function shutdown(code) {
 }
 
 async function main() {
+  if (both) buildSites()
   process.env.MONGO_URI = uri
   process.env.JWT_SECRET = randomBytes(48).toString('hex')
   process.env.NODE_ENV = 'development'
-  process.env.SERVE_FRONTEND = 'false'
-  process.env.CLIENT_URL = 'http://localhost:5173'
+  process.env.SERVE_FRONTEND = both ? 'true' : 'false'
+  process.env.KM_BOTH = both ? '1' : '0'
+  process.env.CLIENT_URL = both ? 'http://localhost:5000' : 'http://localhost:5173'
   await prepare()
   await require('../src/config/db')()
   if (process.argv.includes('--admin')) {
@@ -116,6 +133,14 @@ async function main() {
   }
   server = require('../src/app').listen(5000, '127.0.0.1')
   await once(server, 'listening')
+  if (both) {
+    console.log('Local site ready: http://localhost:5000/login')
+    network = fork(path.join(__dirname, 'network.js'), [], { env: networkEnv })
+    network.on('error', () => console.error('Network process failed. Local site remains available.'))
+    network.on('exit', () => {
+      if (!stopping) console.log('Network site offline. Local site remains available on port 5000.')
+    })
+  }
   console.log('Local API ready at http://localhost:5000/api/health · Ctrl+C to stop')
 }
 process.on('SIGINT', () => shutdown(0))

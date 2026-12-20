@@ -13,7 +13,8 @@ const { notFound, errorHandler } = require("./middleware/errorHandler");
 const app = express();
 app.disable("x-powered-by");
 const serveFrontend = process.env.SERVE_FRONTEND === "true";
-const frontend = path.resolve(__dirname, "../../frontend/dist");
+const frontend = path.resolve(__dirname, "../../frontend",
+  process.env.KM_BOTH === "1" ? "node_modules/km-both-build" : "dist");
 if (serveFrontend && !fs.existsSync(path.join(frontend, "index.html"))) {
   throw new Error("Build frontend/dist before enabling SERVE_FRONTEND");
 }

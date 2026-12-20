@@ -10,6 +10,7 @@
     "dev": "nodemon server.js",
     "admin": "node scripts/admin.js",
     "local": "node scripts/local.js",
+    "both": "node scripts/local.js --both",
     "test": "node --test"
   },
   "engines": {

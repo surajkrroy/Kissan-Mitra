@@ -26,6 +26,17 @@ The database owner can run `npm run admin -- --check` from the backend folder to
 
 The command never promotes existing accounts and stops if any admin already exists, including an inactive admin. It reserves one bootstrap document ID so concurrent setup attempts cannot insert two accounts. No HTTP registration route is added. Use the normal login screen to verify the dashboard.
 
+## Run local and network sites together
+
+Install dependencies in backend and frontend first. Stop any Kissan Mitra API already using port 5000. From backend run `npm run both -- --admin` to set up the **local** admin interactively. After initial setup use `npm run both`. A temporary frontend build is served from both Express processes, so you do not need to start Vite separately. Restart the command after frontend source edits.
+
+| Browser address | Database |
+| --- | --- |
+| http://localhost:5000/login | Local test replica set on port 27018 |
+| http://localhost:5001/login | Configured network database from MONGO_URI, typically Atlas |
+
+Use the colored label and browser port to check the environment before saving changes. The two sites have separate browser storage, logins, data and sessions. There is no automatic data copying or synchronization. Network actions affect real configured data. The network site requires a valid backend/.env and network access. If network startup fails, the local site stays available. After resolving connectivity, restart the command to retry. Both web servers bind to loopback and stop with Ctrl+C. Neither URL is public.
+
 ## Offline development with a separate database
 
 On a trusted personal machine, install backend and frontend dependencies once with npm ci in each directory. From backend run `npm run local -- --admin` to start a dedicated single-node replica set, optionally create its first admin and launch the API. On later runs use `npm run local`. In another terminal run `npm run dev` from frontend. Open http://localhost:5173/login. Use Ctrl+C to stop.
