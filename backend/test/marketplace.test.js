@@ -101,6 +101,40 @@ test('order and inventory lifecycle', {
       }
     } finally { await client.close() }
   })
+  await t.test('development index command only adds the four missing indexes and preserves data', async () => {
+    const { prepareIndexes, missingIndexes } = require('../src/config/databaseChecks')
+    const run = require('node:util').promisify(require('node:child_process').execFile)
+    // This host is the fresh replica started above, never the configured Atlas host.
+    const uri = 'mongodb://' + host + '/kisanmitra?replicaSet=' + replica
+    const client = await new mongoose.mongo.MongoClient(uri).connect()
+    const db = client.db()
+    const cli = (...args) => run(process.execPath, [join(__dirname, '../scripts/database.js'), ...args], {
+      env: { ...process.env, MONGO_URI: uri, NODE_ENV: 'development', KM_ENV: 'development' },
+    })
+    try {
+      await assert.rejects(cli('--prepare', 'kisanmitra_production'), err => err.code === 1)
+      await assert.rejects(cli('--prepare', 'kisanmitra'), err => err.code === 2 && err.stdout.includes('SKIP'))
+      assert.deepEqual(await db.listCollections().toArray(), [])
+      await prepareIndexes(db)
+      for (const name of ['products', 'orders']) {
+        const collection = db.collection(name)
+        await collection.createIndex({ createdAt: 1 })
+        for (const index of await collection.indexes()) {
+          if (index.key.createdAt === -1) await collection.dropIndex(index.name)
+        }
+        await collection.insertOne({ _id: 'fixture', quantityKg: 42 })
+      }
+      assert.equal((await missingIndexes(db)).length, 4)
+      const first = await cli('--prepare', 'kisanmitra')
+      assert.equal(first.stdout.split('READY |').length - 1, 4)
+      assert.match((await cli('--prepare', 'kisanmitra')).stdout, /No indexes to add/)
+      assert.match((await cli()).stdout, /PASS .*Required collections/)
+      for (const name of ['products', 'orders']) {
+        assert.ok(await db.collection(name).indexExists('createdAt_1'))
+        assert.deepEqual(await db.collection(name).find().toArray(), [{ _id: 'fixture', quantityKg: 42 }])
+      }
+    } finally { await client.close() }
+  })
   const root = await listen(t)
   async function request(method, path, token, body, status = 200) {
     const response = await fetch(root + '/api/v1/' + path, {

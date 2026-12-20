@@ -116,6 +116,10 @@ From backend, use `npm run db:check` in a separate terminal. It reads the config
 
 The local launcher selects its own URI. The network launcher rejects deployment configurations. Existing development configurations can omit KM_ENV. NODE_ENV=production without KM_ENV selects production. Run staging and production with npm start and separate host secrets. The configured database must match the target. Neither deployed environment automatically creates collections or builds indexes during startup. Existing data is never copied by these scripts.
 
+### Existing development indexes
+
+For the existing development database, first run `npm run db:check` in backend. If the only missing definitions are the two product listing and two order history compound indexes (or a subset), run `npm run db:indexes -- kisanmitra` during a quiet period. This is an explicit database change. The script compares the configured database name with the command argument, skips unexpected schema differences, adds only missing allowlisted indexes and repeats the audit. It does not edit records, drop indexes or create missing collections in development. Builds consume database storage and can add temporary load. If interrupted, check again and rerun to add the remaining indexes. Use `npm run db:check` for an independent read-only confirmation. Do not change deployment settings to run this command.
+
 ### Release procedure
 
 1. Provision separate staging and production targets and credentials. Scope the runtime user to its own database and cluster, with application reads and writes and index inspection. Use a separate migration identity with collection and index creation privileges. Require verified TLS and restrict network access to the deployment host. Use different JWT secrets. Keep deployment secrets out of the laptop development file.

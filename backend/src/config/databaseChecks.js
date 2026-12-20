@@ -1,17 +1,26 @@
 // Native driver only. Never initialize Mongoose models during a readiness check.
+// Explicit allowlist for the existing development database. These definitions
+// are shared with the deployment audit to avoid diverging key orders.
+const listingIndexes = [
+  { key: { status: 1, createdAt: -1, _id: -1 } },
+  { key: { farmer: 1, createdAt: -1, _id: -1 } },
+]
+const historyIndexes = [
+  { key: { buyer: 1, createdAt: -1 } },
+  { key: { 'items.farmer': 1, createdAt: -1 } },
+]
+
 const indexes = {
   users: [
     { key: { email: 1 }, unique: true },
     { key: { role: 1, isActive: 1 } },
   ],
   products: [
-    { key: { status: 1, createdAt: -1, _id: -1 } },
-    { key: { farmer: 1, createdAt: -1, _id: -1 } },
+    ...listingIndexes,
     { key: { name: 'text', category: 'text', location: 'text' } },
   ],
   orders: [
-    { key: { buyer: 1, createdAt: -1 } },
-    { key: { 'items.farmer': 1, createdAt: -1 } },
+    ...historyIndexes,
     { key: { status: 1 } },
   ],
   testreceipts: [], // Existing checkout receipt collection, including COD.
@@ -45,6 +54,21 @@ async function missingIndexes(db) {
   return missing
 }
 
+async function prepareDevelopmentIndexes(db) {
+  if (db.databaseName !== 'kisanmitra') throw Error('Unexpected development database')
+  const missing = await missingIndexes(db)
+  const allowed = { products: listingIndexes, orders: historyIndexes }
+  if (missing.some(({ name, spec }) => !allowed[name]?.includes(spec))) {
+    console.log('SKIP | Unexpected schema differences. Review the audit before making changes.')
+    return
+  }
+  for (const { name, spec } of missing) {
+    const index = await db.collection(name).createIndex(spec.key)
+    console.log('READY |', name, index)
+  }
+  if (!missing.length) console.log('No indexes to add.')
+}
+
 async function prepareIndexes(db) {
   for (const { name, spec } of await missingIndexes(db)) {
     if (spec) await db.collection(name).createIndex(spec.key, spec.unique ? { unique: true } : {})
@@ -65,4 +89,4 @@ async function checkConnection(client) {
   }, { readConcern: { level: 'snapshot' }, timeoutMS: 15000 }))
 }
 
-module.exports = { checkConnection, missingIndexes, prepareIndexes }
+module.exports = { prepareDevelopmentIndexes, checkConnection, missingIndexes, prepareIndexes }
