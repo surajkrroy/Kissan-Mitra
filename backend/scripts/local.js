@@ -141,9 +141,13 @@ async function main() {
   // This flag stays in the local process. The network server never inherits it.
   app.locals.paymentSimulator = true
   app.locals.upiLab = process.argv.includes('--upi-lab')
-  if (app.locals.upiLab) refundTimer = require('../src/modules/orders/labRefund').start()
   server = app.listen(5000, '127.0.0.1')
   await once(server, 'listening')
+  // A second launcher that loses the port race must not run a refund worker.
+  if (app.locals.upiLab) {
+    refundTimer = require('../src/modules/orders/labRefund').start()
+    console.log('UPI Lab mode enabled. Checking local cancelled orders against port 8077.')
+  }
   if (both) {
     console.log('Local site ready: http://localhost:5000/login')
     network = fork(path.join(__dirname, 'network.js'), [], { env: networkEnv })

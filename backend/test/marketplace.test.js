@@ -298,6 +298,39 @@ test('order and inventory lifecycle', {
     assert.equal((await request('GET', path)).data.quantityKg, 5)
     assert.equal((await request('GET', 'products/' + secondProduct)).data.quantityKg, 5)
   })
+  await t.test('startup repairs older cancellations once without restoring stock twice', async t => {
+    const lab = require('../src/modules/orders/upiLab')
+    const { check, recoverCancelled } = require('../src/modules/orders/labRefund')
+    const Receipt = mongoose.model('CheckoutReceipt')
+    const Order = mongoose.model('Order')
+    const buyerId = (await request('GET', 'auth/me', buyer)).user.id
+    const farmerId = (await request('GET', 'auth/me', farmer)).user.id
+    const refunds = []
+    let returned = 0
+    t.mock.method(lab, 'debit', async (_, txn_id) => ({ txn_id, amount: 14000 }))
+    t.mock.method(lab, 'returned', async () => returned)
+    t.mock.method(lab, 'refund', async (_, amount) => { refunds.push(amount); returned += amount })
+    for (const alreadyRefunded of [false, true]) {
+      returned = alreadyRefunded ? 14000 : 0
+      const attempt = randomUUID()
+      const key = buyerId + ':' + attempt
+      const order = await Order.create({
+        buyer: buyerId, status: 'cancelled', testPaymentId: attempt,
+        labTransaction: 'txn_' + randomUUID().replaceAll('-', '').slice(0, 16),
+        items: [{ product: id, farmer: farmerId, name: 'Wheat', pricePerKg: 28, quantityKg: 5, lineTotal: 140 }],
+        deliveryAddress: 'Demo address', totalAmount: 140,
+      })
+      await Receipt.collection.insertOne({ _id: key, orders: [order._id] })
+      await recoverCancelled()
+      assert.equal((await Order.findById(order._id)).labRefund, 'pending')
+      await Promise.all([check(key), check(key)])
+      await recoverCancelled()
+      await check(key)
+      assert.equal((await Order.findById(order._id)).labRefund, 'confirmed')
+      assert.equal((await request('GET', path)).data.quantityKg, 5)
+      assert.deepEqual(refunds, [14000])
+    }
+  })
   await t.test('orphan demo debit is refunded only once and cannot become an order', async t => {
     const lab = require('../src/modules/orders/upiLab')
     const { check } = require('../src/modules/orders/labRefund')

@@ -57,13 +57,43 @@ async function check(id) {
   }
 }
 
+// Older cancellations restored stock but did not enqueue a refund. Only
+// repair the queue, never replay the cancellation or change inventory.
+async function recoverCancelled() {
+  const Receipt = mongoose.model('CheckoutReceipt')
+  const missing = {
+    status: 'cancelled', labTransaction: /^txn_[a-f0-9]{16}$/,
+    testPaymentId: { $type: 'string' }, labRefund: { $exists: false },
+  }
+  for await (const order of Order.find(missing).select('buyer testPaymentId').lean().cursor()) {
+    const id = order.buyer + ':' + order.testPaymentId
+    const queued = await mongoose.connection.transaction(async session => {
+      const receipt = await Receipt.findOne({ _id: id, orders: order._id }).session(session)
+      if (!receipt) return false
+      const update = await Order.updateOne({ ...missing, _id: order._id },
+        { $set: { labRefund: 'pending' } }, { session })
+      if (!update.modifiedCount) return false
+      await Receipt.updateOne({ _id: id }, {
+        $set: { labDue: new Date() }, $inc: { revision: 1 },
+      }, { session })
+      return true
+    })
+    if (queued) console.log('Queued demo refund check for #' + String(order._id).slice(-6).toUpperCase())
+  }
+}
+
 function start() {
+  let scanNeeded = true
   let running = false
   const tick = async () => {
     if (running) return
     running = true
     try {
       const Receipt = mongoose.model('CheckoutReceipt')
+      if (scanNeeded) {
+        await recoverCancelled()
+        scanNeeded = false
+      }
       for await (const row of Receipt.find({ labDue: { $lte: new Date() } }).select('_id').lean().cursor()) {
         await check(row._id)
       }
@@ -77,4 +107,4 @@ function start() {
   return timer
 }
 
-module.exports = { check, start }
+module.exports = { check, start, recoverCancelled }
