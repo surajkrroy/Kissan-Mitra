@@ -1,4 +1,5 @@
-import { CropImage } from '../components/CropCard'
+import { ReviewHeader, OrderReview } from '../components/OrderReview'
+import Icon from '../components/Icon'
 import { openTestCheckout } from '../services/razorpayTest'
 import { cartKey, readCart } from '../services/cart'
 import { useContext, useEffect, useState } from 'react'
@@ -246,17 +247,9 @@ function Checkout() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <section className="bg-green-700 text-white">
-        <div className="max-w-7xl mx-auto px-6 py-12">
-          <h1 className="text-4xl font-bold">Checkout</h1>
-          <p className="mt-2 text-green-100">
-            Complete your order securely.
-          </p>
-        </div>
-      </section>
-
-      <section className="max-w-7xl mx-auto px-6 py-10">
+    <main className="min-h-screen bg-[#f4f8f5] py-7 text-green-950">
+      <section className="km-container">
+        <ReviewHeader checkout />
         {pending ? (
           <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 shadow-sm">
             <h2 className="text-xl font-bold">Check your previous checkout</h2>
@@ -287,19 +280,20 @@ function Checkout() {
           </div>
         ) : (
           <form onSubmit={placeOrder}>
-            <div className="grid lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2 space-y-6">
-                <div className="bg-white rounded-2xl shadow-sm p-6">
-                  <h2 className="text-xl font-bold text-gray-900">
-                    1. Delivery Address
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_350px]">
+              <div className="min-w-0 space-y-5">
+                <div className="km-panel">
+                  <h2 className="flex items-center gap-3 text-xl font-bold">
+                    <Icon name="Location" /> Delivery Address
                   </h2>
 
                   <div className="mt-6 grid md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      <label htmlFor="fullName" className="block text-sm font-semibold text-gray-700 mb-2">
                         Full Name
                       </label>
                       <input
+                        id="fullName"
                         name="fullName"
                         value={form.fullName}
                         onChange={handleChange}
@@ -313,10 +307,11 @@ function Checkout() {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      <label htmlFor="mobile" className="block text-sm font-semibold text-gray-700 mb-2">
                         Mobile Number
                       </label>
                       <input
+                        id="mobile"
                         name="mobile"
                         value={form.mobile}
                         onChange={handleChange}
@@ -331,10 +326,11 @@ function Checkout() {
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      <label htmlFor="address" className="block text-sm font-semibold text-gray-700 mb-2">
                         Address
                       </label>
                       <textarea
+                        id="address"
                         name="address"
                         value={form.address}
                         onChange={handleChange}
@@ -348,10 +344,11 @@ function Checkout() {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      <label htmlFor="city" className="block text-sm font-semibold text-gray-700 mb-2">
                         City
                       </label>
                       <input
+                        id="city"
                         name="city"
                         value={form.city}
                         onChange={handleChange}
@@ -365,10 +362,11 @@ function Checkout() {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      <label htmlFor="pinCode" className="block text-sm font-semibold text-gray-700 mb-2">
                         PIN Code
                       </label>
                       <input
+                        id="pinCode"
                         name="pinCode"
                         value={form.pinCode}
                         onChange={handleChange}
@@ -384,18 +382,18 @@ function Checkout() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl shadow-sm p-6">
-                  <h2 className="text-xl font-bold text-gray-900">
-                    2. Payment Method
+                <div className="km-panel">
+                  <h2 className="flex items-center gap-3 text-xl font-bold">
+                    <Icon name="Cart" /> Payment Method
                   </h2>
 
-                  <label className="mt-5 flex items-center gap-3 rounded-xl border border-green-600 bg-green-50 p-4">
+                  <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                     <input type="radio" name="method" checked={method === 'cod'} disabled={loading}
                       onChange={() => { setMethod('cod'); setError('') }} />
                     <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
                   </label>
                   {razorpay && (
-                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-blue-300 bg-blue-50 p-4">
+                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'razorpay-test'}
                         disabled={loading} onChange={() => { setMethod('razorpay-test'); setError('') }} />
                       <span><strong>Online payment · Razorpay Test Mode</strong><br />
@@ -407,7 +405,7 @@ function Checkout() {
                     <p className="mt-3 text-sm text-gray-600">Online payment is unavailable here. No advance payment is required.</p>
                   )}
                   {lab && (
-                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-indigo-300 bg-indigo-50 p-4">
+                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'upi-lab'} disabled={loading}
                         onChange={() => { setMethod('upi-lab'); setError('') }} />
                       <span><strong>UPI Lab · Demo checkout</strong><br />
@@ -434,63 +432,7 @@ function Checkout() {
                 </div>
               </div>
 
-              <div>
-                <div className="bg-white rounded-2xl shadow-sm p-6 sticky top-24">
-                  <h2 className="text-xl font-bold text-gray-900">
-                    Order Summary
-                  </h2>
-
-                  <div className="mt-6 space-y-5">
-                    {cartItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center gap-4"
-                      >
-                        <div className="w-16 h-16 bg-green-50 rounded-lg flex items-center justify-center overflow-hidden">
-                          <CropImage product={item} className="size-full object-cover" />
-                        </div>
-
-                        <div className="flex-1">
-                          <h3 className="font-semibold text-gray-900">
-                            {item.name}
-                          </h3>
-                          <p className="text-sm text-gray-500">
-                            {item.quantity} kg × ₹{formatPrice(item.price)}
-                          </p>
-                        </div>
-
-                        <p className="font-semibold">
-                          ₹{formatPrice(item.price * item.quantity)}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-6 pt-5 border-t border-gray-200 space-y-4">
-                    <div className="flex justify-between text-gray-600">
-                      <span>Subtotal</span>
-                      <span>₹{formatPrice(total)}</span>
-                    </div>
-
-                    <div className="flex justify-between text-gray-600">
-                      <span>Delivery</span>
-                      <span className="text-green-600 font-semibold">
-                        Free
-                      </span>
-                    </div>
-
-                    <div className="pt-4 border-t border-gray-200 flex justify-between">
-                      <span className="font-bold text-gray-900">Total</span>
-                      <span className="text-2xl font-bold text-green-700">
-                        ₹{formatPrice(total)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {new Set(cartItems.map(item => item.farmerId).filter(Boolean)).size > 1 && (
-                    <p className="mt-3 text-sm text-green-800">Each farmer will receive a separate order.</p>
-                  )}
-
+              <OrderReview items={cartItems} total={total} checkout>
                   {error && (
                     <p role="alert" className="mt-4 text-sm text-red-600">
                       {error}
@@ -500,7 +442,7 @@ function Checkout() {
                   <button
                     type="submit"
                     disabled={loading || cartItems.length === 0}
-                    className="mt-6 w-full px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="km-button mt-5 w-full disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {loading ? 'Processing…' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
                   </button>
@@ -511,25 +453,12 @@ function Checkout() {
                   >
                     ← Back to Cart
                   </Link>
-                </div>
-              </div>
+              </OrderReview>
             </div>
           </form>
         )}
       </section>
-
-      <footer className="bg-gray-900 text-white py-8">
-        <div className="max-w-7xl mx-auto px-6 text-center">
-          <h2 className="text-xl font-bold text-green-400">Kissan Mitra</h2>
-          <p className="mt-2 text-gray-400">
-            Connecting farmers directly with buyers.
-          </p>
-          <p className="mt-5 text-gray-500 text-sm">
-            © 2026 Kissan Mitra. All rights reserved.
-          </p>
-        </div>
-      </footer>
-    </div>
+    </main>
   )
 }
 

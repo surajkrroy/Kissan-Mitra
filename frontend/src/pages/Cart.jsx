@@ -1,3 +1,6 @@
+import { ReviewHeader, OrderReview } from "../components/OrderReview"
+import Icon from "../components/Icon"
+import { currency } from "../services/purchases"
 import { CropImage } from '../components/CropCard'
 import { SessionContext } from '../services/apiClient'
 import { cartKey, readCart } from '../services/cart'
@@ -54,181 +57,54 @@ function Cart() {
     0
   )
 
-  const formatPrice = (amount) =>
-    Number(amount).toLocaleString('en-IN', {
-      maximumFractionDigits: 2,
-    })
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <section className="bg-green-700 text-white">
-        <div className="max-w-7xl mx-auto px-6 py-12">
-          <h1 className="text-4xl font-bold">Shopping Cart</h1>
-          <p className="mt-2 text-green-100">
-            Review your selected crops before checkout.
-          </p>
-        </div>
-      </section>
-
-      {cartItems.length === 0 ? (
-        <section className="max-w-4xl mx-auto px-6 py-20 text-center">
-          <div className="text-7xl">🛒</div>
-          <h2 className="mt-6 text-3xl font-bold text-gray-900">
-            Your cart is empty
-          </h2>
-          <p className="mt-3 text-gray-500">
-            Explore the marketplace and add some fresh crops.
-          </p>
-          <Link
-            to="/marketplace"
-            className="inline-block mt-6 px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700"
-          >
-            Explore Marketplace
-          </Link>
-        </section>
-      ) : (
-        <section className="max-w-7xl mx-auto px-6 py-10">
-          <div className="grid lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-5">
-              {cartItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-2xl shadow-sm p-6"
-                >
-                  <div className="flex flex-col sm:flex-row gap-5">
-                    <div className="w-full sm:w-32 h-32 bg-green-50 rounded-xl flex items-center justify-center overflow-hidden">
-                      <CropImage product={item} className="size-full object-cover" />
+  return <main className="min-h-screen bg-[#f4f8f5] py-7 text-green-950">
+    <div className="km-container">
+      <ReviewHeader />
+      {!cartItems.length ? <section className="km-panel text-center">
+        <span className="mx-auto grid size-14 place-items-center rounded-full bg-green-100"><Icon name="Cart"/></span>
+        <h2 className="my-5 text-2xl font-bold">Your cart is empty</h2>
+        <Link to="/marketplace" className="km-button">Explore Marketplace →</Link>
+      </section> : <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_350px]">
+        <section className="km-panel">
+          <h2 className="text-xl font-bold">Selected crops ({cartItems.length})</h2>
+          <ul className="mt-4 divide-y divide-green-900/10 border-y border-green-900/10">
+            {cartItems.map(item => {
+              const stock = Number(item.stock ?? item.quantityKg ?? Infinity)
+              return <li key={item.id} className="flex gap-3 py-5 wrap-anywhere sm:gap-5">
+                <CropImage product={item} className="size-14 shrink-0 rounded-xl object-cover sm:size-24" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link className="text-lg font-bold hover:underline" to={'/product/' + encodeURIComponent(item.id)}>{item.name}</Link>
+                      <p className="mt-1 text-sm text-slate-600">{[item.farmer, item.location].filter(Boolean).join(' · ')}</p>
+                      <p className="mt-1 text-sm font-medium text-green-700">{currency.format(item.price)} / kg</p>
                     </div>
-
-                    <div className="flex-1">
-                      <div className="flex justify-between gap-4">
-                        <div>
-                          <h2 className="text-xl font-bold text-gray-900">
-                            {item.name}
-                          </h2>
-                          <p className="mt-1 text-sm text-gray-500">
-                            Farmer: {item.farmer || 'Local Farmer'}
-                          </p>
-                          {item.location && (
-                            <p className="mt-1 text-sm text-gray-500">
-                              Location: {item.location}
-                            </p>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.id)}
-                          className="text-red-500 hover:text-red-700 font-semibold"
-                        >
-                          Remove
-                        </button>
-                      </div>
-
-                      <p className="mt-4 text-lg font-bold text-green-700">
-                        ₹{formatPrice(item.price)} / kg
-                      </p>
-
-                      <div className="mt-4 flex items-center gap-3">
-                        <span className="text-sm text-gray-500">
-                          Quantity:
-                        </span>
-
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.id, -1)}
-                          disabled={item.quantity <= 1}
-                          className="w-9 h-9 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40"
-                        >
-                          −
-                        </button>
-
-                        <span className="font-semibold">
-                          {item.quantity} kg
-                        </span>
-
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.id, 1)}
-                          disabled={
-                            Number(item.quantity) + 1 >
-                            Number(item.stock ?? item.quantityKg ?? Infinity)
-                          }
-                          className="w-9 h-9 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40"
-                        >
-                          +
-                        </button>
-                      </div>
+                    <strong className="text-lg tabular-nums">{currency.format(item.price * item.quantity)}</strong>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center rounded-xl border border-green-900/20 text-sm font-semibold">
+                      <button aria-label={'Decrease ' + item.name} disabled={item.quantity <= 1} onClick={() => updateQuantity(item.id, -1)}
+                        className="size-10 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">−</button>
+                      <span className="min-w-14 text-center tabular-nums">{item.quantity} kg</span>
+                      <button aria-label={'Increase ' + item.name} disabled={item.quantity + 1 > stock} onClick={() => updateQuantity(item.id, 1)}
+                        className="size-10 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">+</button>
                     </div>
-
-                    <div className="sm:text-right">
-                      <p className="text-sm text-gray-500">Item Total</p>
-                      <p className="mt-1 text-xl font-bold text-gray-900">
-                        ₹{formatPrice(item.price * item.quantity)}
-                      </p>
-                    </div>
+                    <button className="py-2 text-sm font-medium text-red-700 hover:underline" onClick={() => removeItem(item.id)}
+                      aria-label={'Remove ' + item.name}>Remove</button>
                   </div>
                 </div>
-              ))}
-            </div>
-
-            <div>
-              <div className="bg-white rounded-2xl shadow-sm p-6 sticky top-24">
-                <h2 className="text-xl font-bold text-gray-900">
-                  Order Summary
-                </h2>
-
-                <div className="mt-6 space-y-4">
-                  <div className="flex justify-between text-gray-600">
-                    <span>Subtotal</span>
-                    <span>₹{formatPrice(total)}</span>
-                  </div>
-
-                  <div className="flex justify-between text-gray-600">
-                    <span>Delivery</span>
-                    <span className="text-green-600 font-semibold">Free</span>
-                  </div>
-
-                  <div className="border-t border-gray-200 pt-4 flex justify-between">
-                    <span className="font-bold text-gray-900">Total</span>
-                    <span className="text-2xl font-bold text-green-700">
-                      ₹{formatPrice(total)}
-                    </span>
-                  </div>
-                </div>
-
-                <Link
-                  to="/checkout"
-                  className="mt-6 block w-full px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition text-center"
-                >
-                  Proceed to Checkout
-                </Link>
-
-                <Link
-                  to="/marketplace"
-                  className="mt-3 block w-full px-6 py-3 border border-green-600 text-green-700 rounded-lg font-semibold text-center hover:bg-green-50 transition"
-                >
-                  Continue Shopping
-                </Link>
-              </div>
-            </div>
-          </div>
+              </li>
+            })}
+          </ul>
+          <p className="mt-4 text-sm text-slate-600">Prices and stock are checked again when you place your order.</p>
         </section>
-      )}
-
-      <footer className="bg-gray-900 text-white py-8">
-        <div className="max-w-7xl mx-auto px-6 text-center">
-          <h2 className="text-xl font-bold text-green-400">Kissan Mitra</h2>
-          <p className="mt-2 text-gray-400">
-            Connecting farmers directly with buyers.
-          </p>
-          <p className="mt-5 text-gray-500 text-sm">
-            © 2026 Kissan Mitra. All rights reserved.
-          </p>
-        </div>
-      </footer>
+        <OrderReview items={cartItems} total={total}>
+          <Link to="/checkout" className="km-button mt-5 w-full">Proceed to Checkout →</Link>
+          <Link to="/marketplace" className="km-button km-outline mt-3 w-full">Continue Shopping</Link>
+        </OrderReview>
+      </div>}
     </div>
-  )
+  </main>
 }
 
 export default Cart

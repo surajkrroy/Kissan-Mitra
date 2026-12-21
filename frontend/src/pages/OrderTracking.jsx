@@ -1,3 +1,4 @@
+import Icon from '../components/Icon'
 import { useContext, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiRequest, SessionContext } from '../services/apiClient'
@@ -29,20 +30,23 @@ function Timeline({ order }) {
     : [...stages, ...history.filter(row => row.status.startsWith('return')).map(row => row.status)]
   const latest = order.returnStatus || order.status
 
+  const horizontal = steps.length <= 5
   return (
-    <ol aria-label="Order progress" className="mt-6">
+    <ol aria-label="Order progress" className={'mt-8 ' + (horizontal ? 'md:flex' : '')}>
       {steps.map((stage, index) => {
         const current = stage === latest
         const reached = index <= steps.indexOf(latest)
         const date = dates.get(stage)
         return (
           <li key={stage} aria-current={current ? 'step' : undefined}
-            className="relative flex gap-4 pb-7 last:pb-0">
+            className={'relative flex gap-4 pb-7 last:pb-0 ' + (horizontal ? 'md:flex-1 md:flex-col md:items-center md:gap-3 md:pb-0 md:text-center' : '')}>
             {index < steps.length - 1 && (
-              <span aria-hidden="true" className={'absolute bottom-0 left-3 top-6 w-0.5 ' +
+              <span aria-hidden="true" className={'absolute bottom-0 left-4 top-8 w-0.5 ' +
+                (horizontal ? 'md:top-4 md:left-1/2 md:h-0.5 md:w-full ' : '') +
                 (reached && !current ? 'bg-green-600' : 'bg-gray-200')} />
             )}
-            <span aria-hidden="true" className={'z-10 grid size-6 shrink-0 place-items-center rounded-full text-sm ' +
+            <span aria-hidden="true" className={'z-10 grid size-8 shrink-0 place-items-center rounded-full text-sm ' +
+              (current ? 'ring-4 ring-green-900/10 ' : '') +
               (stage === 'cancelled' ? 'bg-red-600 text-white' : reached
                 ? 'bg-green-700 text-white' : 'border border-gray-300 bg-white text-gray-500')}>
               {stage === 'cancelled' ? '×' : reached ? '✓' : index + 1}
@@ -52,7 +56,7 @@ function Timeline({ order }) {
                 {labels[stage]}
               </p>
               {reached && date && (
-                <time className="text-sm text-gray-600" dateTime={date}>
+                <time className="mt-1 block text-xs text-slate-600" dateTime={date}>
                   {new Date(date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                 </time>
               )}
@@ -135,19 +139,20 @@ function TrackingDetails({ id }) {
         {error} <Link to="/login" className="underline">Login</Link>
       </p>}
       {order && (
-        <div className="grid items-start gap-5 md:grid-cols-2">
-          <section className="rounded-2xl bg-white p-6 shadow-sm">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="km-panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl font-bold">#{order._id.slice(-6).toUpperCase()}</h2>
+              <h2 className="text-xl font-bold">Order #{order._id.slice(-6).toUpperCase()}</h2>
               <span role="status" className={'rounded-full px-3 py-1 text-sm font-semibold ' +
                 (order.status === 'cancelled' ? 'bg-red-50 text-red-800' : 'bg-green-100 text-green-800')}>
                 {labels[order.returnStatus || order.status]}
               </span>
             </div>
+            <p className="mt-2 text-sm text-slate-600">{order.items.length} {order.items.length === 1 ? 'listing' : 'listings'} · {Number(order.items.reduce((kg, item) => kg + item.quantityKg, 0).toFixed(3))} kg</p>
             <Timeline order={order} />
             {user?.role === 'buyer' && ['placed', 'accepted'].includes(order.status) && (
               <button disabled={busy || loading} onClick={() => change('cancelled')}
-                className="mt-6 rounded-lg border border-red-300 px-4 py-2 font-semibold text-red-700 disabled:opacity-50">
+                className="mt-6 rounded-xl border border-red-200 px-4 py-2 font-semibold text-red-700 disabled:opacity-50">
                 {busy ? 'Cancelling…' : 'Cancel order'}
               </button>
             )}
@@ -160,7 +165,7 @@ function TrackingDetails({ id }) {
                   <textarea required maxLength={300} value={reason} onChange={e => setReason(e.target.value)}
                     className="mt-2 block w-full rounded-lg border border-gray-300 p-3 font-normal" />
                 </label>
-                <button disabled={busy || !reason.trim()} className="mt-3 rounded-lg bg-green-700 px-4 py-2 font-semibold text-white disabled:opacity-50">
+                <button disabled={busy || !reason.trim()} className="km-button mt-3 disabled:opacity-50">
                   {busy ? 'Submitting…' : 'Request return'}
                 </button>
               </form>
@@ -168,10 +173,10 @@ function TrackingDetails({ id }) {
             {order.returnStatus && <p className="mt-4 break-words text-sm">Reason · {order.returnReason}</p>}
             {order.status === 'delivered' && <p className="mt-2 text-sm text-gray-600">Returns are reviewed separately. No automatic refund.</p>}
             {actionError && <p role="alert" className="mt-3 text-red-700">{actionError}</p>}
-            {!complete(order.status) && <p className="mt-6 text-sm text-gray-500">Updates every 15 seconds.</p>}
+            {!complete(order.status) && <p className="mt-6 text-sm text-slate-600">Updates every 15 seconds.</p>}
           </section>
-          <section className="min-w-0 rounded-2xl bg-white p-6 shadow-sm [overflow-wrap:anywhere]">
-            <h2 className="text-xl font-bold">{order.sample ? 'Sample summary' : 'Order summary'}</h2>
+          <section className="km-panel [overflow-wrap:anywhere]">
+            <h2 className="flex items-center gap-2 text-xl font-bold"><Icon name="Orders"/>{order.sample ? 'Sample summary' : 'Order summary'}</h2>
             {order.sample && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm">Sample · Cash on delivery{order.sampleNote && <span className="block">Note · {order.sampleNote}</span>}</p>}
             {order.items.map((item, i) => (
               <div key={i} className="flex justify-between gap-4 border-b border-gray-100 py-4">
@@ -182,7 +187,7 @@ function TrackingDetails({ id }) {
                 <span>{price.format(item.lineTotal)}</span>
               </div>
             ))}
-            <p className="mt-4 flex flex-wrap justify-between gap-2 font-bold text-green-800">
+            <p className="mt-4 flex flex-wrap justify-between gap-2 rounded-xl bg-green-50 p-4 text-lg font-bold text-green-800">
               {order.canUpdateStatus === false ? 'Your subtotal' : 'Order total'}
               <span>{price.format(order.totalAmount)}</span>
             </p>
@@ -195,7 +200,7 @@ function TrackingDetails({ id }) {
                   </span>}
               </p>
             )}
-            <h3 className="mt-6 font-semibold">Delivery address</h3>
+            <h3 className="mt-6 flex items-center gap-2 border-t border-green-900/10 pt-5 font-semibold"><Icon name="Location"/>Delivery address</h3>
             <p className="mt-1 whitespace-pre-line text-gray-600">{order.deliveryAddress}</p>
           </section>
         </div>
@@ -208,8 +213,8 @@ export default function OrderTracking() {
   const [params] = useSearchParams()
   const id = params.get('id')
   return (
-    <main className="min-h-screen bg-gray-50 text-gray-900">
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+    <main className="min-h-screen bg-[#f4f8f5] text-green-950">
+      <div className="km-container py-7">
         <Link to="/orders" className="font-semibold text-green-700">← My Orders</Link>
         {id ? <TrackingDetails key={id} id={id} /> :
           <p className="mt-6">Select an order from My Orders to track it.</p>}
