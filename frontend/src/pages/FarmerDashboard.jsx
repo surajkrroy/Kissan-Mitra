@@ -1,9 +1,11 @@
 import { categories } from '../services/categories'
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useContext, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import OrderManager from '../components/OrderManager'
-import { productApi } from '../services/apiClient'
+import FarmOverview from '../components/FarmOverview'
+import { CropImage } from '../components/CropCard'
+import { SessionContext, productApi } from '../services/apiClient'
 
 const initialForm = {
   name: '',
@@ -27,7 +29,21 @@ async function fetchListings() {
 }
 
 export default function FarmerDashboard() {
-  const [showOrders, setShowOrders] = useState(false)
+  const [params] = useSearchParams()
+  const view = params.get('view')
+  if (view === 'orders') return <div className="min-h-screen bg-[#f4f8f6]">
+    <Navbar />
+    <main className="km-container py-5"><OrderManager /></main>
+  </div>
+  return <FarmWorkspace key={view === 'edit' ? 'listings' : view || 'overview'} />
+}
+
+function FarmWorkspace() {
+  const { user } = useContext(SessionContext)
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view') || 'overview'
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
   const [form, setForm] = useState(initialForm)
   const [products, setProducts] = useState([])
   const [editingId, setEditingId] = useState(null)
@@ -50,14 +66,16 @@ export default function FarmerDashboard() {
     }
   }
 
+  const adding = view === 'add'
   useEffect(() => {
+    if (adding) return
     let active = true
     fetchListings()
       .then(data => { if (active) setProducts(data) })
       .catch(err => { if (active) setError(err.message || 'Products load nahi ho paaye.') })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [adding])
 
   function handleChange(event) {
     setForm((current) => ({
@@ -85,10 +103,12 @@ export default function FarmerDashboard() {
       imageUrl: product.imageUrl || '',
     })
 
+    setParams({ view: 'edit' })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function cancelEdit() {
+    setParams({ view: 'listings' }, { replace: true })
     setEditingId(null)
     setForm(initialForm)
     setError('')
@@ -113,16 +133,24 @@ export default function FarmerDashboard() {
         ? await productApi.update(editingId, payload)
         : await productApi.create(payload)
 
+      if (adding) {
+        setParams({ view: 'listings' }, { replace: true })
+        return
+      }
+
       setMessage(
         result.message ||
-          (editingId ? 'Product updated successfully.' : 'Product listed successfully.')
+          'Product updated successfully.'
       )
 
       setEditingId(null)
       setForm(initialForm)
+      setStatus('all')
+      setQuery('')
+      setParams({ view: 'listings' }, { replace: true })
       await loadProducts()
     } catch (err) {
-      if (err.status === 409) {
+      if (editingId && err.status === 409) {
         cancelEdit()
         await loadProducts()
       }
@@ -147,7 +175,13 @@ export default function FarmerDashboard() {
     try {
       const result = await productApi.update(product._id, {
         status: nextStatus,
+        expectedUpdatedAt: product.updatedAt,
       })
+
+      if (adding) {
+        setParams({ view: 'listings' }, { replace: true })
+        return
+      }
 
       setMessage(
         result.message ||
@@ -158,6 +192,7 @@ export default function FarmerDashboard() {
 
       await loadProducts()
     } catch (err) {
+      if (err.status === 409) await loadProducts()
       setError(err.message || 'Product status update nahi ho paaya.')
     } finally {
       setActionId(null)
@@ -191,36 +226,25 @@ export default function FarmerDashboard() {
     }
   }
 
+  const rows = products.filter(row => (status === 'all' || row.status === status) &&
+    [row.name, row.category, row.location].some(value => value?.toLowerCase().includes(query.trim().toLowerCase())))
+  const showForm = view === 'add' || (view === 'edit' && editingId)
+  const preview = { ...form, imageUrl: /^https:\/\//i.test(form.imageUrl) ? form.imageUrl : '' }
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-[#f4f8f6] text-green-950">
       <Navbar />
-
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <h1 className="text-3xl font-bold text-green-800">
-          Farmer Dashboard
-        </h1>
-        <p className="mt-2 text-gray-600">
-          Apni fasal ki listings aur orders manage karein.
-        </p>
-
-        <div className="mt-6 flex gap-6 border-b border-gray-200">
-          {['Products', 'Orders'].map(name => (
-            <button key={name} aria-pressed={showOrders === (name === 'Orders')}
-              onClick={() => setShowOrders(name === 'Orders')}
-              className="border-b-2 border-transparent px-1 pb-3 font-semibold text-gray-600 aria-pressed:border-green-700 aria-pressed:text-green-800">
-              {name}
-            </button>
-          ))}
-        </div>
-        {showOrders && <OrderManager onStockChange={loadProducts} />}
-
-        <div hidden={showOrders}>
+      <main className="km-container py-7">
+        {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
+        {message && <p role="status" className="mb-4 rounded-xl bg-green-100 p-4">{message}</p>}
+        {showForm ? (
+          <div className="grid items-start gap-5 xl:grid-cols-[1.8fr_1fr]">
         <form
           onSubmit={handleSubmit}
-          className="mt-8 grid gap-4 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2"
+          className="grid min-w-0 gap-4 rounded-2xl bg-white p-6 shadow-sm sm:grid-cols-2"
         >
           <h2 className="text-xl font-bold sm:col-span-2">
-            {editingId ? 'Edit Product' : 'List New Product'}
+            {editingId ? 'Edit crop' : 'Add new crop'}
           </h2>
 
           <label className="text-sm font-medium">
@@ -233,7 +257,7 @@ export default function FarmerDashboard() {
               value={form.name}
               onChange={handleChange}
               placeholder="e.g. Wheat"
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
           </label>
 
@@ -244,7 +268,7 @@ export default function FarmerDashboard() {
               name="category"
               value={form.category}
               onChange={handleChange}
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             >
               {categories.map((category) => (
                 <option key={category}>{category}</option>
@@ -262,7 +286,7 @@ export default function FarmerDashboard() {
               name="pricePerKg"
               value={form.pricePerKg}
               onChange={handleChange}
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
           </label>
 
@@ -276,7 +300,7 @@ export default function FarmerDashboard() {
               name="quantityKg"
               value={form.quantityKg}
               onChange={handleChange}
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
           </label>
 
@@ -289,7 +313,7 @@ export default function FarmerDashboard() {
               value={form.location}
               onChange={handleChange}
               placeholder="e.g. Giridih, Jharkhand"
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
           </label>
 
@@ -301,7 +325,7 @@ export default function FarmerDashboard() {
               value={form.description}
               onChange={handleChange}
               rows={3}
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
           </label>
 
@@ -312,7 +336,7 @@ export default function FarmerDashboard() {
               name="harvestDate"
               value={form.harvestDate}
               onChange={handleChange}
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
           </label>
 
@@ -324,105 +348,60 @@ export default function FarmerDashboard() {
               value={form.imageUrl}
               onChange={handleChange}
               placeholder="https://..."
-              className="mt-1 w-full rounded-lg border p-3"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
           </label>
 
-          {error && (
-            <p role="alert" className="text-sm text-red-700 sm:col-span-2">
-              {error}
-            </p>
-          )}
-
-          {message && (
-            <p role="status" className="text-sm text-green-700 sm:col-span-2">
-              {message}
-            </p>
-          )}
-
           <div className="flex flex-wrap gap-3 sm:col-span-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white disabled:opacity-60"
-            >
-              {saving
-                ? 'Saving...'
-                : editingId
-                  ? 'Save Changes'
-                  : 'List Product'}
-            </button>
-
-            {editingId && (
-              <button
-                type="button"
-                onClick={cancelEdit}
-                disabled={saving}
-                className="rounded-lg border px-5 py-3 font-semibold"
-              >
-                Cancel
-              </button>
-            )}
+            <button type="submit" disabled={saving} className="km-button">{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Publish crop'}</button>
+            <button type="button" onClick={cancelEdit} disabled={saving} className="km-button km-outline">Cancel</button>
           </div>
         </form>
-
-        <section className="mt-10">
-          <h2 className="text-2xl font-bold text-gray-900">
-            My Product Listings
-          </h2>
-          <p className="mt-1 text-gray-600">
-            Total listings: {products.length}
-          </p>
-
-          {loading ? (
-            <p className="mt-4 text-gray-600">Loading products...</p>
-          ) : products.length === 0 ? (
-            <p className="mt-4 rounded-xl bg-white p-6 text-gray-600">
-              Abhi koi product listed nahi hai.
-            </p>
-          ) : (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {products.map((product) => (
-                <article
-                  key={product._id}
-                  className="rounded-xl bg-white p-5 shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-lg font-bold">{product.name}</h3>
-                    <span
-                      className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                        product.status === 'hidden'
-                          ? 'bg-gray-200 text-gray-700'
-                          : product.status === 'sold_out'
-                            ? 'bg-orange-100 text-orange-800'
-                            : 'bg-green-100 text-green-800'
-                      }`}
-                    >
-                      {product.status || 'active'}
-                    </span>
+        <aside className="min-w-0 rounded-2xl border border-green-900/10 bg-white p-5 shadow-xs">
+          <h2 className="text-lg font-bold">Listing preview</h2>
+          <CropImage key={preview.imageUrl} product={preview} className="my-4 aspect-video w-full rounded-xl object-cover" />
+          <p className="text-xs text-slate-600">{preview.imageUrl ? 'Example image shown if the URL fails.' : 'Illustrative photo'}</p>
+          <h3 className="mt-3 text-xl font-bold wrap-anywhere">{form.name || 'Crop name'}</h3>
+          <p className="mt-1 text-sm text-slate-600 wrap-anywhere">{form.category} · {form.location || 'Farm location'}</p>
+          <p className="mt-4 text-xl font-bold text-green-700">₹{form.pricePerKg || '—'} / kg</p>
+          <p className="mt-2 text-sm">{form.quantityKg || '—'} kg available</p>
+          {form.harvestDate && <p className="text-sm">Harvest · {form.harvestDate}</p>}
+          <p className="mt-3 text-sm wrap-anywhere">{form.description}</p>
+          <Link to="/mandi-prices" target="_blank" rel="noopener" className="mt-5 block text-sm font-semibold text-green-700">Compare mandi prices ↗</Link>
+        </aside>
+        </div>
+        ) : view === 'listings' || view === 'edit' ? (
+          <section>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-3xl font-bold">My listings</h1>
+              <Link to="?view=add" className="km-button">＋ Add new crop</Link>
+            </div>
+            <div className="my-5 flex flex-wrap items-center gap-2">
+              {['all', 'active', 'hidden', 'sold_out'].map(key =>
+                <button key={key} aria-pressed={status === key} onClick={() => setStatus(key)}
+                  className="rounded-xl bg-white px-4 py-3 text-sm font-semibold capitalize aria-pressed:bg-green-800 aria-pressed:text-white">
+                  {key.replace('_',' ')} ({key === 'all' ? products.length : products.filter(row => row.status === key).length})
+                </button>)}
+              <input className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-sm sm:ml-auto" type="search"
+                aria-label="Search listings" placeholder="Crop, category or location" value={query} onChange={e => setQuery(e.target.value)} />
+            </div>
+            {loading ? <p>Loading listings…</p> : !rows.length ? <p>No matching crops.</p> :
+              <div className="grid gap-3">
+                {rows.map(product => <article key={product._id} className="flex min-w-0 flex-wrap items-center gap-4 rounded-2xl border border-green-900/10 bg-white p-4">
+                  <CropImage product={product} className="size-20 rounded-xl object-cover sm:w-28" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-bold wrap-anywhere">{product.name}</h3>
+                    <p className="text-sm text-slate-600 wrap-anywhere">{product.category} · {product.location}</p>
+                    <p className="mt-1 text-sm font-semibold text-green-700">₹{product.pricePerKg}/kg · {product.quantityKg} kg</p>
+                    <p className="text-xs capitalize">{product.status.replace('_',' ')}</p>
+                    {product.harvestDate && <p className="text-xs">Harvest · {String(product.harvestDate).slice(0,10)}</p>}
+                    {product.description && <p className="mt-1 line-clamp-2 text-sm wrap-anywhere">{product.description}</p>}
                   </div>
-
-                  <p className="mt-1 text-sm text-gray-600">
-                    {product.category} · {product.location}
-                  </p>
-                  <p className="mt-3 font-semibold text-green-700">
-                    ₹{product.pricePerKg}/kg
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Available: {product.quantityKg} kg
-                  </p>
-
-                  {product.description && (
-                    <p className="mt-2 line-clamp-3 text-sm text-gray-600">
-                      {product.description}
-                    </p>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => startEdit(product)}
-                      disabled={actionId !== null || saving}
+                      disabled={actionId !== null || saving || loading}
                       className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50"
                     >
                       Edit
@@ -431,7 +410,7 @@ export default function FarmerDashboard() {
                     <button
                       type="button"
                       onClick={() => toggleVisibility(product)}
-                      disabled={actionId !== null || saving}
+                      disabled={actionId !== null || saving || loading}
                       className="rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50"
                     >
                       {actionId === product._id
@@ -444,25 +423,17 @@ export default function FarmerDashboard() {
                     <button
                       type="button"
                       onClick={() => deleteProduct(product)}
-                      disabled={actionId !== null || saving}
+                      disabled={actionId !== null || saving || loading}
                       className="rounded-lg bg-red-100 px-3 py-2 text-sm font-semibold text-red-800 disabled:opacity-50"
                     >
                       Delete
                     </button>
                   </div>
-                </article>
-              ))}
-            </div>
-          )}
-
-          <Link
-            to="/marketplace"
-            className="mt-6 inline-block font-semibold text-green-700 underline"
-          >
-            View public marketplace
-          </Link>
-        </section>
-        </div>
+                </article>)}
+              </div>}
+          </section>
+        ) : loading ? <p>Loading dashboard…</p> : error ? <button onClick={loadProducts} className="km-button">Retry</button> :
+          <FarmOverview products={products} name={user.name} />}
       </main>
     </div>
   )

@@ -1,15 +1,21 @@
 import { useContext } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { clearSession, SessionContext } from '../services/apiClient'
 import Icon from './Icon'
 
 export default function Navbar() {
   const { user } = useContext(SessionContext)
+  const { pathname, search } = useLocation()
+  const farm = '/farmer/dashboard'
   const links = [['/', 'Home'], ['/marketplace', 'Marketplace'], ['/mandi-prices', 'Mandi Prices']]
   if (!user || user.role === 'buyer') links.push(['/cart', 'Cart'])
   if (user?.role === 'buyer') links.push(['/orders', 'My Orders', 'Orders'], ['/favorites', 'Favorites'])
   if (user?.role === 'admin') links.push(['/orders', 'All Orders', 'Orders'])
   if (user) links.unshift(['/' + user.role + '/dashboard', user.role === 'admin' ? 'Admin' : 'Dashboard'])
+  if (user?.role === 'farmer') links.splice(1, 0,
+    [farm + '?view=listings', 'My listings', 'Leaf'],
+    [farm + '?view=add', 'Add crop', 'Leaf'],
+    [farm + '?view=orders', 'Orders'])
   links.push(['/about', 'About'])
   return <header className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
     <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">
@@ -21,7 +27,10 @@ export default function Navbar() {
         <Icon name="Search" /><input name="q" maxLength={100} type="search" className="w-full" aria-label="Search marketplace" placeholder="Search crops or locations" />
       </form>}
       <nav aria-label="Main" className={'km-links ' + (user ? 'km-side' : 'km-public')}>
-        {links.map(([path, label, icon]) => <NavLink key={path} to={path}>
+        {links.map(([path, label, icon]) => path.startsWith(farm) ?
+          <Link key={path} to={path} aria-current={pathname + search === path ? 'page' : undefined}>
+            <Icon name={icon || label} />{label}
+          </Link> : <NavLink key={path} to={path}>
           {(user || label === 'Cart') && <Icon name={icon || label} />}{label}
         </NavLink>)}
       </nav>
