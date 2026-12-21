@@ -11,6 +11,7 @@
     "admin": "node scripts/admin.js",
     "local": "node scripts/local.js",
     "both": "node scripts/local.js --both",
+    "staging:check": "node scripts/checkSite.js",
     "db:plan": "node scripts/databasePlan.js",
     "db:staging": "node scripts/staging.js",
     "db:check": "node scripts/database.js",

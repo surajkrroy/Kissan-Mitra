@@ -1,0 +1,45 @@
+const assert = require('node:assert/strict')
+
+async function checkSite(origin) {
+  async function read(path, status, mime) {
+    const response = await fetch(new URL(path, origin), {
+      redirect: 'error', signal: AbortSignal.timeout(90000),
+    })
+    assert.equal(response.status, status, path + ' unexpected HTTP status')
+    assert.match(response.headers.get('content-type') || '', mime, path + ' unexpected content type')
+    assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path + ' missing staging header')
+    return response
+  }
+  const result = await (await read('/api/health', 200, /application\/json/)).json()
+  if (result.environment !== 'staging' || !result.success || result.database !== 'connected') {
+    throw Error('Expected a connected staging API')
+  }
+  for (const path of ['/', '/login', '/orders', '/farmer/dashboard']) {
+    const html = await (await read(path, 200, /text\/html/)).text()
+    if (!html.includes('id="root"')) throw Error('Missing React root')
+    if (path === '/') {
+      const src = html.match(/src="(\/assets\/[\w.-]+\.js)"/)?.[1]
+      if (!src) throw Error('Missing bundled JavaScript')
+      const bundle = await (await read(src, 200, /javascript/)).text()
+      if (!bundle.includes('Staging · Test orders only.')) throw Error('Missing staging frontend')
+    }
+  }
+  await read('/api/v1/orders/mine', 401, /application\/json/)
+  await read('/api/v1/not-a-route', 404, /application\/json/)
+}
+
+if (require.main === module) {
+  const [url, ...extra] = process.argv.slice(2)
+  if (extra.length || !/^https:\/\/[a-z0-9.-]+\/?$/i.test(url || '')) {
+    console.error('Provide one HTTPS staging origin without credentials or query parameters.')
+    process.exitCode = 1
+  } else {
+    checkSite(url).then(() => console.log('PASS | Staging database health, frontend, deep links, protected API and JSON 404'))
+      .catch(error => {
+        console.error('Staging check failed:', error.message)
+        process.exitCode = 1
+      })
+  }
+}
+
+module.exports = { checkSite }
