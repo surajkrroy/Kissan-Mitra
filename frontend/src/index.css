@@ -34,3 +34,16 @@
   .km-outline { @apply border-green-800/40 bg-transparent text-green-800 hover:bg-green-100; }
   .km-heading { @apply font-display font-normal tracking-tight text-green-950; }
 }
+
+@layer components {
+  .km-control {
+    @apply grid size-10 place-items-center rounded-full border border-white/60 bg-green-950/70 font-semibold text-white hover:bg-green-900;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .km-slide { animation: crop-enter .5s ease-out; }
+    @keyframes crop-enter {
+      from { opacity: .45; transform: translateX(2%); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  }
+}

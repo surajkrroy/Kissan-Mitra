@@ -1,0 +1,31 @@
+import { Link } from 'react-router-dom'
+import { categories } from '../services/categories'
+
+export function CropImage({ product, className }) {
+  const specific = product.name?.toLowerCase().match(/\b(rice|potato|tomato)\b/)?.[1]
+  const category = categories.includes(product.category) ? product.category.toLowerCase() : 'other'
+  const fallback = '/crops/' + (specific || category) + '.webp'
+  return <img className={className} alt="" src={product.imageUrl || fallback} referrerPolicy="no-referrer"
+    onError={event => {
+      if (event.currentTarget.getAttribute('src') !== fallback) event.currentTarget.src = fallback
+    }} />
+}
+
+export default function CropCard({ product }) {
+  return <Link to={'/product/' + product._id}
+    className="group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-green-700 hover:shadow-md">
+    <div className="relative aspect-[1.85] overflow-hidden bg-green-50">
+      <CropImage product={product} className="size-full object-cover transition-transform motion-safe:group-hover:scale-105" />
+      <span className="absolute top-3 left-3 max-w-[85%] truncate rounded-md bg-white/95 px-2 py-1 text-xs font-semibold text-green-900">{product.category}</span>
+    </div>
+    <div className="p-4">
+      <h3 className="truncate text-lg font-bold">{product.name}</h3>
+      <p className="mt-1 truncate text-sm text-slate-600">{product.location} · {product.farmer?.name || 'Farmer'}</p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <span className="text-xl font-bold text-green-800">₹{product.pricePerKg}<span className="text-sm font-normal"> / kg</span></span>
+        <span className="text-xs text-slate-600">{product.quantityKg} kg available</span>
+      </div>
+      <div className="mt-3 flex justify-between text-sm font-semibold text-green-700">View details <span aria-hidden="true">→</span></div>
+    </div>
+  </Link>
+}

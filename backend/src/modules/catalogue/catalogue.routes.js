@@ -130,10 +130,14 @@ router.get(
       };
     }
 
+    const sort = {};
+    if (req.query.sort === "stock") sort.quantityKg = -1;
+    if (req.query.sort === "price-low") sort.pricePerKg = 1;
+    if (req.query.sort === "price-high") sort.pricePerKg = -1;
     const [items, total] = await Promise.all([
       Product.find(filter)
         .populate("farmer", "name address")
-        .sort({ createdAt: -1, _id: -1 })
+        .sort({ ...sort, createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),

@@ -1,13 +1,22 @@
 
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
+import CropCard from '../components/CropCard'
 import { productApi } from '../services/apiClient'
 import { categories } from '../services/categories'
 
 function Marketplace() {
   const [products, setProducts] = useState([])
-  const [search, setSearch] = useState('')
   const [params, setParams] = useSearchParams()
+  const search = params.get('q') || ''
+  const sort = params.get('sort') || ''
+  function change(key, value) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+    setPage(1)
+  }
   const selected = params.get('category')
   const category = categories.includes(selected) ? selected : 'All'
   const [loading, setLoading] = useState(true)
@@ -23,7 +32,7 @@ function Marketplace() {
       setError('')
       try {
         const result = await productApi.list({
-          page, q: search.trim(), ...(category === 'All' ? {} : { category }),
+          page, sort, q: search.trim(), ...(category === 'All' ? {} : { category }),
         })
         if (!active) return
         if (!Array.isArray(result?.data) || !Number.isInteger(result?.pagination?.pages)) {
@@ -42,13 +51,13 @@ function Marketplace() {
       active = false
       clearTimeout(timer)
     }
-  }, [page, category, search])
+  }, [page, category, search, sort])
 
   return (
     <div className="min-h-screen bg-gray-50">
       <section className="bg-green-700 text-white">
-        <div className="mx-auto max-w-7xl px-6 py-14">
-          <h1 className="text-4xl font-bold md:text-5xl">Marketplace</h1>
+        <div className="mx-auto max-w-7xl px-6 py-8">
+          <h1 className="text-3xl font-bold md:text-4xl">Marketplace</h1>
           <p className="mt-3 text-lg text-green-100">
             Buy fresh crops directly from farmers.
           </p>
@@ -56,16 +65,16 @@ function Marketplace() {
       </section>
 
       <section className="mx-auto max-w-7xl px-6 py-8">
-        <div className="grid gap-4 rounded-2xl bg-white p-6 shadow-sm md:grid-cols-3">
+        <div className="grid gap-4 rounded-2xl bg-white p-6 shadow-sm md:grid-cols-4">
           <div className="md:col-span-2">
             <label htmlFor="search" className="mb-2 block text-sm font-semibold">
               Search Crops
             </label>
             <input id="search"
-              type="text"
+              type="search" maxLength={100}
               placeholder="Search rice, wheat, potato..."
               value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+              onChange={(e) => { change('q', e.target.value) }}
               className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:ring-2 focus:ring-green-500"
             />
           </div>
@@ -76,13 +85,22 @@ function Marketplace() {
             </label>
             <select id="category"
               value={category}
-              onChange={(e) => { setParams(e.target.value === 'All' ? {} : { category: e.target.value }, { replace: true }); setPage(1) }}
+              onChange={(e) => { change('category', e.target.value === 'All' ? '' : e.target.value) }}
               className="w-full rounded-lg border border-gray-300 px-4 py-3"
             >
               <option value="All">All Categories</option>
               {categories.map(name => <option key={name}>{name}</option>)}
             </select>
           </div>
+          <label className="font-semibold">Sort by
+            <select value={sort} onChange={e => change('sort', e.target.value)}
+              className="mt-2 block w-full rounded-lg border border-gray-300 px-4 py-3 font-normal">
+              <option value="">Newest first</option>
+              <option value="stock">Most stock</option>
+              <option value="price-low">Price · low to high</option>
+              <option value="price-high">Price · high to low</option>
+            </select>
+          </label>
         </div>
       </section>
 
@@ -102,62 +120,7 @@ function Marketplace() {
           </div>
         ) : products.length > 0 ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product) => (
-              <article
-                key={product._id}
-                className="overflow-hidden rounded-2xl bg-white shadow-sm transition hover:shadow-lg"
-              >
-                <div className="flex h-44 items-center justify-center bg-green-50">
-                  {product.imageUrl ? (
-                    <img
-                      src={product.imageUrl}
-                      alt={product.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-7xl">🌾</span>
-                  )}
-                </div>
-
-                <div className="p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-xl font-bold">{product.name}</h3>
-                    <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-semibold text-green-700">
-                      {product.category}
-                    </span>
-                  </div>
-
-                  <p className="mt-4 text-2xl font-bold text-green-700">
-                    ₹{Number(product.pricePerKg).toFixed(2)} / kg
-                  </p>
-
-                  <div className="mt-3 flex justify-between text-sm">
-                    <span className="text-gray-500">Available</span>
-                    <span className="font-semibold">
-                      {product.quantityKg} kg
-                    </span>
-                  </div>
-
-                  <div className="mt-4 border-t border-gray-100 pt-4">
-                    <p className="font-semibold text-gray-800">
-                      Farmer: {product.farmer?.name || 'Registered Farmer'}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-500">
-                      Location: {product.location}
-                    </p>
-                  </div>
-
-                  <div className="mt-5">
-                    <Link
-                      to={`/product/${product._id}`}
-                      className="block rounded-lg border border-green-600 px-3 py-2 text-center font-semibold text-green-700 hover:bg-green-50"
-                    >
-                      View Details
-                    </Link>
-                  </div>
-                </div>
-              </article>
-            ))}
+            {products.map(product => <CropCard key={product._id} product={product} />)}
           </div>
         ) : (
           <div className="rounded-2xl bg-white p-12 text-center">

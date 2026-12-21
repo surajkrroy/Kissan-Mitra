@@ -175,6 +175,23 @@ test('order and inventory lifecycle', {
   const product = { name: 'Rice', pricePerKg: 20, quantityKg: 5, category: 'Grains', location: 'Ranchi' }
   const id = (await request('POST', 'products', farmer, product, 201)).data._id
   const path = 'products/' + id
+  await t.test('catalogue sorts all matching listings before pagination', async () => {
+    const collection = mongoose.model('Product').collection
+    const rows = [[20, 8], [10, 2], [30, 4], [1, 100]].map(([pricePerKg, quantityKg], i) => ({
+      ...product, name: 'Sort fixture ' + i, pricePerKg, quantityKg,
+      status: i === 3 ? 'hidden' : 'active', createdAt: new Date(),
+    }))
+    const { insertedIds } = await collection.insertMany(rows)
+    try {
+      for (const [sort, page, expected] of [['stock', 1, 20], ['stock', 2, 30], ['price-low', 1, 10], ['price-high', 1, 30]]) {
+        const result = await request('GET', 'products?q=Sort%20fixture&limit=1&page=' + page + '&sort=' + sort)
+        assert.equal(result.pagination.total, 3)
+        assert.equal(result.data[0].pricePerKg, expected)
+      }
+    } finally {
+      await collection.deleteMany({ _id: { $in: Object.values(insertedIds) } })
+    }
+  })
   await t.test('admin routes reject guests and non-admin users', async () => {
     for (const route of ['overview', 'listings', 'accounts']) {
       await request('GET', 'admin/' + route, null, undefined, 401)

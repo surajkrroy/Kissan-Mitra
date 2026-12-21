@@ -1,81 +1,70 @@
 import { Link } from 'react-router-dom'
-import { useContext } from 'react'
-import { SessionContext } from '../services/apiClient'
+import { useContext, useEffect, useState } from 'react'
+import { apiRequest, SessionContext } from '../services/apiClient'
 import { categories } from '../services/categories'
+import CropCard from '../components/CropCard'
+import { TopProducts, MandiBoard } from '../components/MarketHighlights'
 
-const icons = {
-  Grains: 'M5 26 22 9M20 11Q18 4 27 3Q28 11 20 11M15 16Q10 13 13 6Q18 10 15 16M15 16Q20 14 25 18Q19 22 15 16M10 21Q3 18 7 11Q12 16 10 21M10 21Q15 20 19 24Q12 28 10 21',
-  Vegetables: 'M4 27Q8 8 15 9Q23 10 22 16Q21 22 4 27ZM19 10L21 4M21 11L27 5M22 13L29 12M10 13L14 17M8 19L10 21',
-  Fruits: 'M16 10C3 3 1 22 11 27Q13 28 16 26Q20 29 23 26C32 16 25 5 16 10ZM16 10Q14 3 11 3M17 8Q18 2 25 3Q23 9 17 8M10 14Q8 15 9 18',
-  Pulses: 'M4 22Q5 6 24 6L28 3Q27 24 7 25L3 28ZM10 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 13a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
-  Spices: 'M3 26Q13 22 15 12Q19 6 25 12Q29 24 3 26ZM16 12Q19 17 25 15M22 10Q23 4 28 4',
-  Other: 'M4 13H28L25 26H7ZM8 13L14 5M24 13L18 5M12 17L13 22M20 17L19 22',
-}
-
-function Home() {
+export default function Home() {
   const { user } = useContext(SessionContext)
-  const sellerPath = user ? '/farmer/dashboard' : '/register?role=farmer'
-  const canSell = !user || user.role === 'farmer'
-  return (
-    <>
-      <main>
-        <section className="bg-cream">
-          <div className="km-container grid items-center gap-8 py-10 md:grid-cols-2 lg:gap-16 lg:py-16">
-            <div>
-              <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[.16em] text-green-700">
-                <span className="h-0.5 w-8 bg-amber-500" /> Farmer marketplace
-              </p>
-              <h1 className="km-heading mt-5 text-[clamp(2.6rem,5.7vw,5.25rem)] leading-[1.04]">
-                Fresh crops.<br /><em className="text-green-700">Direct from<br />the farm.</em>
-              </h1>
-              <p className="mt-5 max-w-md text-base leading-relaxed text-gray-700 lg:text-lg">
-                Browse crops listed by farmers, compare prices per kg and order directly from the grower.
-              </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Link to="/marketplace" className="km-button">Explore Marketplace <span aria-hidden="true">→</span></Link>
-                {canSell && <Link to={sellerPath} className="km-button km-outline">Sell Your Crops</Link>}
-              </div>
-            </div>
-            <img src="/fields.svg" width="640" height="470" className="w-full" alt="" />
-          </div>
-        </section>
-        <section className="km-container py-10 sm:py-14">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="km-heading text-3xl sm:text-4xl">Shop by category</h2>
-            <Link to="/marketplace" className="text-sm font-semibold text-green-700 hover:underline">View all crops →</Link>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {categories.map(name => (
-              <Link key={name} to={'/marketplace?category=' + name}
-                className="flex flex-col items-center gap-3 rounded-2xl border border-green-900/15 py-5 font-semibold text-green-900 transition-colors hover:border-green-700 hover:bg-green-50">
-                <svg aria-hidden="true" viewBox="0 0 32 32" className="size-9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d={icons[name]} />
-                </svg>
-                {name}
-              </Link>
-            ))}
-          </div>
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-5 rounded-2xl bg-green-100 p-6 sm:p-9">
-            <div>
-              <h2 className="km-heading text-3xl">Mandi prices · मंडी भाव</h2>
-              <p className="mt-2 text-green-900">Compare wholesale prices by market, crop and arrival date.</p>
-            </div>
-            <Link className="km-button" to="/mandi-prices">Check mandi prices →</Link>
-          </div>
-        </section>
-      </main>
-      <footer className="bg-green-950 text-white">
-        <div className="km-container flex flex-wrap items-center justify-between gap-5 py-9">
-          <p className="font-bold">Kissan Mitra <span className="ml-2 text-sm font-normal text-green-100">© 2026 · Academic project</span></p>
-          <div className="flex flex-wrap gap-5 text-sm">
-            <Link to="/about">About</Link>
-            <Link to="/marketplace">Marketplace</Link>
-            <Link to="/mandi-prices">Mandi Prices</Link>
-          </div>
-        </div>
-      </footer>
-    </>
-  )
-}
+  const [listings, setListings] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = controller.signal
+    apiRequest('/products?sort=stock&limit=8', { signal }).then(result => {
+      if (!signal.aborted) setListings(Array.isArray(result.data) ? result.data : false)
+    }).catch(() => { if (!signal.aborted) setListings(false) })
+    return () => controller.abort()
+  }, [attempt])
 
-export default Home
+  return <div className="bg-[#f6f8f5] text-[#172d25]">
+    <main className="km-container pb-14">
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-6">
+        <h1 className="text-2xl font-bold tracking-tight lg:text-3xl">Farm marketplace</h1>
+        <form role="search" action="/marketplace" className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5 pl-4 shadow-xs md:w-1/2">
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
+          <input name="q" aria-label="Search crops or locations" type="search" maxLength={100} placeholder="Search crops or locations" className="min-w-0 flex-1 py-2 text-sm" />
+          <button className="km-button min-h-10 rounded-lg px-4 py-2">Search</button>
+        </form>
+        {(!user || user.role === 'farmer') && <Link className="km-button km-outline hidden lg:inline-flex" to={user ? '/farmer/dashboard' : '/register?role=farmer'}>＋ Sell Your Crops</Link>}
+      </div>
+      <nav className="my-5 flex gap-2 overflow-x-auto py-1.5" aria-label="Crop categories">
+        <Link to="/marketplace" className="inline-flex shrink-0 items-center gap-2 rounded-full bg-green-800 px-5 text-sm font-semibold text-white">
+          <svg viewBox="0 0 16 16" fill="currentColor" className="size-4" aria-hidden="true"><path d="M1 1h6v6H1zm8 0h6v6H9zM1 9h6v6H1zm8 0h6v6H9z" /></svg>All crops
+        </Link>
+        {categories.map(name => <Link key={name} to={'/marketplace?category=' + name} className="flex shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white py-1.5 pr-4 pl-2 text-sm font-semibold hover:border-green-600">
+          <img alt="" src={'/crops/' + name.toLowerCase() + '.webp'} className="size-7 rounded-full object-cover" />{name}
+        </Link>)}
+      </nav>
+      <div className="grid gap-5 lg:grid-cols-[1.9fr_1fr]">
+        {listings === null ? <p role="status" className="grid min-h-96 place-items-center rounded-3xl bg-green-950 text-white">Loading top products…</p>
+          : <TopProducts products={listings ? listings.slice(0, 5) : []} />}
+        <MandiBoard />
+      </div>
+      <section className="mt-9">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-bold">Available crops</h2>
+          <Link to="/marketplace" className="text-sm font-bold text-green-700 hover:underline">View marketplace →</Link>
+        </div>
+        {listings?.length ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {listings.map(product => <CropCard key={product._id} product={product} />)}
+        </div> : <div className="rounded-2xl border border-slate-200 bg-white p-6">
+          {listings === null ? 'Loading crops…' : listings === false ? <>Could not load listings. <button className="font-bold text-green-800 underline" onClick={() => { setListings(null); setAttempt(n => n + 1) }}>Try again</button></> : 'No crops in stock right now.'}
+        </div>}
+        <p className="mt-4 text-xs text-slate-600">Illustrative photos appear where a farmer photo is unavailable.</p>
+      </section>
+    </main>
+    <footer className="bg-green-950 text-white">
+      <div className="km-container flex flex-wrap items-center justify-between gap-5 py-9">
+        <p className="font-bold">Kissan Mitra <span className="ml-2 text-sm font-normal text-green-100">© 2026 · Academic project</span></p>
+        <div className="flex flex-wrap gap-5 text-sm">
+          {(!user || user.role === 'farmer') && <Link to={user ? '/farmer/dashboard' : '/register?role=farmer'}>Sell Your Crops</Link>}
+          <Link to="/about">About</Link>
+          <Link to="/marketplace">Marketplace</Link>
+          <Link to="/mandi-prices">Mandi Prices</Link>
+        </div>
+      </div>
+    </footer>
+  </div>
+}
