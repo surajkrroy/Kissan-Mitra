@@ -9,7 +9,7 @@ const { audit } = require('../src/config/databasePermissions')
 
 const devUser = 'km_app_dev'
 
-async function promptPassword() {
+async function promptPassword(label = 'New Atlas development user') {
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new TargetError('Use an interactive terminal.')
   const output = new Writable({ write(chunk, encoding, done) { done() } })
   const rl = createInterface({ input: process.stdin, output, terminal: true, historySize: 0 })
@@ -17,7 +17,7 @@ async function promptPassword() {
   rl.once('SIGINT', () => cancel.abort())
   rl.once('close', () => cancel.abort())
   try {
-    process.stdout.write('New Atlas development user password (hidden): ')
+    process.stdout.write(label + ' password (hidden): ')
     return await rl.question('', { signal: cancel.signal })
   } catch {
     throw new TargetError('Verification cancelled.')
@@ -80,7 +80,7 @@ async function main() {
   } finally { await client.close() }
 }
 
-module.exports = { candidateClient, devUser }
+module.exports = { candidateClient, devUser, promptPassword }
 
 if (require.main === module) main().catch(error => {
   console.error('Permission audit unavailable:', diagnosis(error))

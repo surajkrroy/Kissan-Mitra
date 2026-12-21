@@ -171,6 +171,12 @@ Supply NODE_ENV=production, the matching KM_ENV and MONGO_URI through the deploy
 
 Deployment db:indexes checks migration grants before changing schema. Deployment db:check and startup check runtime grants. All three stop if privilege metadata is unavailable, incomplete or too broad. Database access in development is unchanged. A passing database check does not verify Atlas project settings, cluster restrictions, backups, actual application writes or deployment connectivity from another host.
 
+#### Bootstrap staging on the existing development Atlas cluster
+
+Only when staging shares the development Atlas cluster, run `npm run db:staging -- kisanmitra_staging` from backend on a trusted development machine. This writes missing staging collections and indexes. For a separate cluster use the deployment job below instead.
+
+The command reads the Atlas SRV host from the development backend/.env file. Enter the password for km_app_staging first and km_migrate_staging second at the hidden prompts. Neither password is saved. Both accounts must authenticate with the exact role permissions above before any schema changes. The runtime account then verifies collections, indexes and snapshot reads. If interrupted, rerun to complete missing definitions. No records are copied, no indexes are dropped and the development file stays unchanged. This check does not test application writes or deployment host connectivity.
+
 ### Release procedure
 
 1. Provision separate staging and production targets and credentials. Scope the runtime user to its own database and cluster, with application reads and writes and index inspection. Use a separate migration identity with collection and index creation privileges. Require verified TLS and restrict network access to the deployment host. Use different JWT secrets. Keep deployment secrets out of the laptop development file.

@@ -83,8 +83,8 @@ async function audit(client, expectedUser, baseline = required) {
   return assess(result.authInfo, client.db().databaseName, baseline)
 }
 
-async function enforceDeploymentGrants(client, prepare = false) {
-  const result = await audit(client, undefined, prepare ? migration : required)
+async function enforceDeploymentGrants(client, prepare = false, expectedUser) {
+  const result = await audit(client, expectedUser, prepare ? migration : required)
   if (!result.known || result.review.length || result.missing.length) {
     const { TargetError } = require('./databaseTarget')
     const role = prepare ? 'migration' : 'runtime'
