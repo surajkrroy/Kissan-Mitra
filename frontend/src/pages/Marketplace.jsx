@@ -1,12 +1,15 @@
 
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { productApi } from '../services/apiClient'
+import { categories } from '../services/categories'
 
 function Marketplace() {
   const [products, setProducts] = useState([])
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('All')
+  const [params, setParams] = useSearchParams()
+  const selected = params.get('category')
+  const category = categories.includes(selected) ? selected : 'All'
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -23,6 +26,9 @@ function Marketplace() {
           page, q: search.trim(), ...(category === 'All' ? {} : { category }),
         })
         if (!active) return
+        if (!Array.isArray(result?.data) || !Number.isInteger(result?.pagination?.pages)) {
+          throw new Error("Unable to load listings. Please try again.")
+        }
         setProducts(result.data)
         setPagination(result.pagination)
         if (page > 1 && page > result.pagination.pages) setPage(1)
@@ -70,16 +76,11 @@ function Marketplace() {
             </label>
             <select id="category"
               value={category}
-              onChange={(e) => { setCategory(e.target.value); setPage(1) }}
+              onChange={(e) => { setParams(e.target.value === 'All' ? {} : { category: e.target.value }, { replace: true }); setPage(1) }}
               className="w-full rounded-lg border border-gray-300 px-4 py-3"
             >
               <option value="All">All Categories</option>
-              <option value="Grains">Grains</option>
-              <option value="Vegetables">Vegetables</option>
-              <option value="Fruits">Fruits</option>
-              <option value="Pulses">Pulses</option>
-              <option value="Spices">Spices</option>
-              <option value="Other">Other</option>
+              {categories.map(name => <option key={name}>{name}</option>)}
             </select>
           </div>
         </div>

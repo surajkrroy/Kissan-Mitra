@@ -23,16 +23,16 @@ function Navbar() {
   }
 
   return (
-    <nav aria-label="Main" className="sticky top-0 z-50 border-b border-gray-200 bg-white shadow-sm">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
+    <nav aria-label="Main" className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
+      <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">
         <Link to="/" className="flex items-center gap-2 font-bold text-green-800">
-          <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-green-700 text-white">K</span>
-          <span className="sm:text-xl">Kissan Mitra</span>
+          <img src="/favicon.svg" alt="" className="size-8 sm:size-10" />
+          <span className="tracking-tight sm:text-xl">Kissan Mitra</span>
         </Link>
-        <div className="order-last flex w-full flex-wrap gap-x-4 gap-y-2 text-sm font-medium lg:order-none lg:w-auto">
+        <div className="order-last flex w-full flex-wrap justify-center gap-x-3 text-sm max-[370px]:gap-x-2 max-[370px]:text-xs font-medium sm:gap-x-5 xl:order-none xl:w-auto">
           {links.map(([path, label]) => (
             <NavLink key={path} to={path}
-              className="text-gray-700 hover:text-green-700 aria-[current=page]:font-bold aria-[current=page]:text-green-700">
+              className="inline-flex min-h-10 items-center border-b-2 border-transparent text-gray-700 hover:text-green-700 aria-[current=page]:border-green-700 aria-[current=page]:text-green-700">
               {label}
             </NavLink>
           ))}
@@ -44,14 +44,14 @@ function Navbar() {
                 <p className="truncate font-semibold">{user.name}</p>
                 <p className="text-xs capitalize text-green-800">{user.role}</p>
               </div>
-              <button onClick={logout} className="rounded-lg border border-green-700 px-3 py-2 font-semibold text-green-800 hover:bg-green-50">
+              <button onClick={logout} className="km-button km-outline px-3 py-2">
                 Logout
               </button>
             </>
           ) : (
             <>
               <Link to="/login" className="font-semibold text-green-800">Login</Link>
-              <Link to="/register" className="rounded-lg bg-green-700 px-3 py-2 font-semibold text-white">Register</Link>
+              <Link to="/register" className="km-button px-3 py-2">Register</Link>
             </>
           )}
         </div>

@@ -1,4 +1,4 @@
-
+import { categories } from '../services/categories'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
@@ -15,15 +15,6 @@ const initialForm = {
   harvestDate: '',
   imageUrl: '',
 }
-
-const categories = [
-  'Grains',
-  'Vegetables',
-  'Fruits',
-  'Pulses',
-  'Spices',
-  'Other',
-]
 
 async function fetchListings() {
   const first = await productApi.mine({ limit: 50 })

@@ -1,1 +1,36 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, "Noto Sans Devanagari", sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
+  --color-cream: #faf8ee;
+  --color-green-50: #eff8ef;
+  --color-green-100: #daf0de;
+  --color-green-500: #228459;
+  --color-green-600: #14734e;
+  --color-green-700: #105e43;
+  --color-green-800: #10533e;
+  --color-green-900: #103e31;
+  --color-green-950: #0b3026;
+}
+
+@layer base {
+  body { @apply text-gray-900 antialiased; }
+  h1, h2 { text-wrap: balance; letter-spacing: -.025em; }
+  :focus-visible { outline: 3px solid #317cba; outline-offset: 3px; }
+  button:enabled, select:enabled { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input, textarea, select { accent-color: var(--color-green-700); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; }
+  }
+}
+
+@layer components {
+  .km-container { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
+  .km-button {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-transparent bg-green-800 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-green-950;
+  }
+  .km-outline { @apply border-green-800/40 bg-transparent text-green-800 hover:bg-green-100; }
+  .km-heading { @apply font-display font-normal tracking-tight text-green-950; }
+}

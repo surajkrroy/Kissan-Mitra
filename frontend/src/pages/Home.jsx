@@ -1,476 +1,80 @@
 import { Link } from 'react-router-dom'
 import { useContext } from 'react'
 import { SessionContext } from '../services/apiClient'
+import { categories } from '../services/categories'
+
+const icons = {
+  Grains: 'M5 26 22 9M20 11Q18 4 27 3Q28 11 20 11M15 16Q10 13 13 6Q18 10 15 16M15 16Q20 14 25 18Q19 22 15 16M10 21Q3 18 7 11Q12 16 10 21M10 21Q15 20 19 24Q12 28 10 21',
+  Vegetables: 'M4 27Q8 8 15 9Q23 10 22 16Q21 22 4 27ZM19 10L21 4M21 11L27 5M22 13L29 12M10 13L14 17M8 19L10 21',
+  Fruits: 'M16 10C3 3 1 22 11 27Q13 28 16 26Q20 29 23 26C32 16 25 5 16 10ZM16 10Q14 3 11 3M17 8Q18 2 25 3Q23 9 17 8M10 14Q8 15 9 18',
+  Pulses: 'M4 22Q5 6 24 6L28 3Q27 24 7 25L3 28ZM10 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 13a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  Spices: 'M3 26Q13 22 15 12Q19 6 25 12Q29 24 3 26ZM16 12Q19 17 25 15M22 10Q23 4 28 4',
+  Other: 'M4 13H28L25 26H7ZM8 13L14 5M24 13L18 5M12 17L13 22M20 17L19 22',
+}
 
 function Home() {
   const { user } = useContext(SessionContext)
   const sellerPath = user ? '/farmer/dashboard' : '/register?role=farmer'
   const canSell = !user || user.role === 'farmer'
   return (
-    <div className="min-h-screen bg-green-50">
-
-      {/* ================= HERO ================= */}
-      <section className="max-w-7xl mx-auto px-6 py-20">
-        <div className="grid md:grid-cols-2 gap-12 items-center">
-
-          {/* Left */}
-          <div>
-            <span className="inline-block px-4 py-2 rounded-full bg-green-100 text-green-700 font-semibold text-sm">
-              🌾 Farmers & Buyers Platform
-            </span>
-
-            <h1 className="mt-6 text-5xl md:text-6xl font-bold text-gray-900 leading-tight">
-              Farm Fresh.
-              <span className="text-green-600">
-                {" "}Direct to You.
-              </span>
-            </h1>
-
-            <p className="mt-6 text-lg text-gray-600 leading-relaxed">
-              Kissan Mitra connects farmers directly with buyers.
-              Farmers can sell their crops and buyers can purchase
-              fresh agricultural products directly from the source.
-            </p>
-
-            <div className="mt-8 flex gap-4 flex-wrap">
-
-               <Link
-                     to="/marketplace"
-                     className="px-7 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition"
-                  >
-                      Explore Marketplace
-               </Link>
-
-              {canSell && <Link to={sellerPath} className="px-7 py-3 bg-white text-green-700 border border-green-600 rounded-lg font-semibold hover:bg-green-50 transition">Sell Your Crops</Link>}
-
-            </div>
-          </div>
-
-          {/* Right */}
-          <div className="bg-white rounded-3xl shadow-lg p-8">
-
-            <div className="h-80 rounded-2xl bg-green-100 flex items-center justify-center">
-
-              <div className="text-center">
-
-                <div className="text-7xl">
-                  🌾
-                </div>
-
-                <h2 className="mt-5 text-2xl font-bold text-green-700">
-                  From Farm
-                </h2>
-
-                <div className="text-3xl my-3">
-                  ↓
-                </div>
-
-                <h2 className="text-2xl font-bold text-green-700">
-                  Directly to Buyer
-                </h2>
-
-              </div>
-
-            </div>
-
-          </div>
-
-        </div>
-      </section>
-
-
-      {/* ================= WHY KISSAN MITRA ================= */}
-      <section className="bg-white py-16">
-
-        <div className="max-w-7xl mx-auto px-6">
-
-          <div className="text-center mb-12">
-
-            <h2 className="text-3xl font-bold text-gray-900">
-              Why Kissan Mitra?
-            </h2>
-
-            <p className="mt-3 text-gray-600">
-              Simple, direct and transparent agricultural marketplace.
-            </p>
-
-          </div>
-
-
-          <div className="grid md:grid-cols-3 gap-8">
-
-            {/* Farmer */}
-            <div className="p-6 rounded-2xl bg-green-50 shadow-sm">
-
-              <div className="text-4xl">
-                👨‍🌾
-              </div>
-
-              <h3 className="mt-4 text-xl font-bold text-gray-900">
-                For Farmers
-              </h3>
-
-              <p className="mt-2 text-gray-600">
-                Farmers can sell their crops directly to buyers.
-              </p>
-
-            </div>
-
-
-            {/* Price */}
-            <div className="p-6 rounded-2xl bg-yellow-50 shadow-sm">
-
-              <div className="text-4xl">
-                💰
-              </div>
-
-              <h3 className="mt-4 text-xl font-bold text-gray-900">
-                Better Prices
-              </h3>
-
-              <p className="mt-2 text-gray-600">
-                Transparent prices help farmers and buyers make better decisions.
-              </p>
-
-            </div>
-
-
-            {/* Buyer */}
-            <div className="p-6 rounded-2xl bg-blue-50 shadow-sm">
-
-              <div className="text-4xl">
-                🛒
-              </div>
-
-              <h3 className="mt-4 text-xl font-bold text-gray-900">
-                For Buyers
-              </h3>
-
-              <p className="mt-2 text-gray-600">
-                Buyers can find fresh crops directly from farmers.
-              </p>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </section>
-
-
-      {/* ================= POPULAR CROPS ================= */}
-      <section className="bg-green-50 py-16">
-
-        <div className="max-w-7xl mx-auto px-6">
-
-          <div className="flex items-center justify-between mb-10">
-
+    <>
+      <main>
+        <section className="bg-cream">
+          <div className="km-container grid items-center gap-8 py-10 md:grid-cols-2 lg:gap-16 lg:py-16">
             <div>
-              <h2 className="text-3xl font-bold text-gray-900">
-                Sample Crops
-              </h2>
-
-              <p className="mt-2 text-gray-600">
-                Open Marketplace for current listings and prices.
+              <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[.16em] text-green-700">
+                <span className="h-0.5 w-8 bg-amber-500" /> Farmer marketplace
               </p>
-            </div>
-
-            <Link to="/marketplace" className="text-green-700 font-semibold hover:text-green-800">View All →</Link>
-
-          </div>
-
-
-          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-6">
-
-            {/* Rice */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-
-              <div className="h-40 bg-yellow-100 flex items-center justify-center text-6xl">
-                🌾
-              </div>
-
-              <div className="p-5">
-
-                <h3 className="text-xl font-bold text-gray-900">
-                  Rice
-                </h3>
-
-                <p className="mt-1 text-gray-500">
-                  Fresh farm rice
-                </p>
-
-                <p className="mt-4 text-green-700 font-bold">
-                  ₹45 / kg
-                </p>
-
-              </div>
-
-            </div>
-
-
-            {/* Wheat */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-
-              <div className="h-40 bg-orange-100 flex items-center justify-center text-6xl">
-                🌾
-              </div>
-
-              <div className="p-5">
-
-                <h3 className="text-xl font-bold text-gray-900">
-                  Wheat
-                </h3>
-
-                <p className="mt-1 text-gray-500">
-                  Quality wheat
-                </p>
-
-                <p className="mt-4 text-green-700 font-bold">
-                  ₹32 / kg
-                </p>
-
-              </div>
-
-            </div>
-
-
-            {/* Potato */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-
-              <div className="h-40 bg-yellow-50 flex items-center justify-center text-6xl">
-                🥔
-              </div>
-
-              <div className="p-5">
-
-                <h3 className="text-xl font-bold text-gray-900">
-                  Potato
-                </h3>
-
-                <p className="mt-1 text-gray-500">
-                  Fresh potatoes
-                </p>
-
-                <p className="mt-4 text-green-700 font-bold">
-                  ₹28 / kg
-                </p>
-
-              </div>
-
-            </div>
-
-
-            {/* Tomato */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-
-              <div className="h-40 bg-red-50 flex items-center justify-center text-6xl">
-                🍅
-              </div>
-
-              <div className="p-5">
-
-                <h3 className="text-xl font-bold text-gray-900">
-                  Tomato
-                </h3>
-
-                <p className="mt-1 text-gray-500">
-                  Farm fresh tomatoes
-                </p>
-
-                <p className="mt-4 text-green-700 font-bold">
-                  ₹35 / kg
-                </p>
-
-              </div>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </section>
-
-
-      <section className="bg-white px-6 py-14 text-center">
-        <h2 className="text-3xl font-bold">Mandi Prices</h2>
-        <p className="mt-3 text-gray-600">Compare reported wholesale prices across markets in ₹ per quintal.</p>
-        <Link className="mt-5 inline-block rounded-xl bg-green-700 px-6 py-3 font-semibold text-white hover:bg-green-800" to="/mandi-prices">Check mandi prices →</Link>
-      </section>
-      {/* ================= HOW IT WORKS ================= */}
-      <section className="bg-green-50 py-16">
-
-        <div className="max-w-7xl mx-auto px-6">
-
-          <div className="text-center mb-12">
-
-            <h2 className="text-3xl font-bold text-gray-900">
-              How Kissan Mitra Works
-            </h2>
-
-            <p className="mt-3 text-gray-600">
-              Three simple steps to connect farmers and buyers.
-            </p>
-
-          </div>
-
-
-          <div className="grid md:grid-cols-3 gap-8">
-
-            {/* Step 1 */}
-            <div className="text-center">
-
-              <div className="w-14 h-14 mx-auto rounded-full bg-green-600 text-white flex items-center justify-center text-xl font-bold">
-                1
-              </div>
-
-              <h3 className="mt-4 text-xl font-bold">
-                Farmers List Crops
-              </h3>
-
-              <p className="mt-2 text-gray-600">
-                Farmers add their crops, quantity and price.
+              <h1 className="km-heading mt-5 text-[clamp(2.6rem,5.7vw,5.25rem)] leading-[1.04]">
+                Fresh crops.<br /><em className="text-green-700">Direct from<br />the farm.</em>
+              </h1>
+              <p className="mt-5 max-w-md text-base leading-relaxed text-gray-700 lg:text-lg">
+                Browse crops listed by farmers, compare prices per kg and order directly from the grower.
               </p>
-
-            </div>
-
-
-            {/* Step 2 */}
-            <div className="text-center">
-
-              <div className="w-14 h-14 mx-auto rounded-full bg-green-600 text-white flex items-center justify-center text-xl font-bold">
-                2
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Link to="/marketplace" className="km-button">Explore Marketplace <span aria-hidden="true">→</span></Link>
+                {canSell && <Link to={sellerPath} className="km-button km-outline">Sell Your Crops</Link>}
               </div>
-
-              <h3 className="mt-4 text-xl font-bold">
-                Buyers Explore
-              </h3>
-
-              <p className="mt-2 text-gray-600">
-                Buyers search and compare available crops.
-              </p>
-
             </div>
-
-
-            {/* Step 3 */}
-            <div className="text-center">
-
-              <div className="w-14 h-14 mx-auto rounded-full bg-green-600 text-white flex items-center justify-center text-xl font-bold">
-                3
-              </div>
-
-              <h3 className="mt-4 text-xl font-bold">
-                Direct Connection
-              </h3>
-
-              <p className="mt-2 text-gray-600">
-                Farmers and buyers connect directly.
-              </p>
-
-            </div>
-
+            <img src="/fields.svg" width="640" height="470" className="w-full" alt="" />
           </div>
-
-        </div>
-
-      </section>
-
-
-      {/* ================= CTA ================= */}
-      <section className="bg-green-700 py-16">
-
-        <div className="max-w-4xl mx-auto px-6 text-center text-white">
-
-          <h2 className="text-3xl md:text-4xl font-bold">
-            Ready to Connect Directly?
-          </h2>
-
-          <p className="mt-4 text-green-100 text-lg">
-            Join Kissan Mitra and make agricultural trading simpler.
-          </p>
-
-          <div className="mt-8 flex justify-center gap-4 flex-wrap">
-
-            <Link to="/marketplace" className="px-7 py-3 bg-white text-green-700 rounded-lg font-semibold hover:bg-green-50 transition">Start Buying</Link>
-
-            {canSell && <Link to={sellerPath} className="px-7 py-3 border border-white text-white rounded-lg font-semibold hover:bg-green-600 transition">Start Selling</Link>}
-
+        </section>
+        <section className="km-container py-10 sm:py-14">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="km-heading text-3xl sm:text-4xl">Shop by category</h2>
+            <Link to="/marketplace" className="text-sm font-semibold text-green-700 hover:underline">View all crops →</Link>
           </div>
-
-        </div>
-
-      </section>
-
-
-      {/* ================= FOOTER ================= */}
-      <footer className="bg-gray-900 text-white py-10">
-
-        <div className="max-w-7xl mx-auto px-6">
-
-          <div className="grid md:grid-cols-3 gap-8">
-
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {categories.map(name => (
+              <Link key={name} to={'/marketplace?category=' + name}
+                className="flex flex-col items-center gap-3 rounded-2xl border border-green-900/15 py-5 font-semibold text-green-900 transition-colors hover:border-green-700 hover:bg-green-50">
+                <svg aria-hidden="true" viewBox="0 0 32 32" className="size-9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={icons[name]} />
+                </svg>
+                {name}
+              </Link>
+            ))}
+          </div>
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-5 rounded-2xl bg-green-100 p-6 sm:p-9">
             <div>
-
-              <h2 className="text-2xl font-bold text-green-400">
-                Kissan Mitra
-              </h2>
-
-              <p className="mt-3 text-gray-400">
-                Connecting farmers directly with buyers.
-              </p>
-
+              <h2 className="km-heading text-3xl">Mandi prices · मंडी भाव</h2>
+              <p className="mt-2 text-green-900">Compare wholesale prices by market, crop and arrival date.</p>
             </div>
-
-
-            <div>
-
-              <h3 className="font-semibold">
-                Quick Links
-              </h3>
-
-              <div className="mt-3 space-y-2 text-gray-400">
-
-                <Link className="block hover:text-white" to="/">Home</Link>
-
-                <Link className="block hover:text-white" to="/marketplace">Marketplace</Link>
-
-                <Link className="block hover:text-white" to="/mandi-prices">Mandi Prices</Link>
-
-              </div>
-
-            </div>
-
-
-            <div>
-
-              <h3 className="font-semibold">
-                Contact
-              </h3>
-
-              <p className="mt-3 text-gray-400">
-                Support for Farmers & Buyers
-              </p>
-
-              <p className="mt-2 text-gray-400">
-                Kissan Mitra · Academic project
-              </p>
-
-            </div>
-
+            <Link className="km-button" to="/mandi-prices">Check mandi prices →</Link>
           </div>
-
-
-          <div className="border-t border-gray-700 mt-8 pt-6 text-center text-gray-500">
-            © 2026 Kissan Mitra. All rights reserved.
+        </section>
+      </main>
+      <footer className="bg-green-950 text-white">
+        <div className="km-container flex flex-wrap items-center justify-between gap-5 py-9">
+          <p className="font-bold">Kissan Mitra <span className="ml-2 text-sm font-normal text-green-100">© 2026 · Academic project</span></p>
+          <div className="flex flex-wrap gap-5 text-sm">
+            <Link to="/about">About</Link>
+            <Link to="/marketplace">Marketplace</Link>
+            <Link to="/mandi-prices">Mandi Prices</Link>
           </div>
-
         </div>
-
       </footer>
-
-    </div>
+    </>
   )
 }
 
