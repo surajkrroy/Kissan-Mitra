@@ -138,6 +138,24 @@ From backend, use `npm run db:check` in a separate terminal. It reads the config
 
 The local launcher selects its own URI. The network launcher rejects deployment configurations. Existing development configurations can omit KM_ENV. NODE_ENV=production without KM_ENV selects production. Run staging and production with npm start and separate host secrets. The configured database must match the target. Neither deployed environment automatically creates collections or builds indexes during startup. Existing data is never copied by these scripts.
 
+### Manual farmer verification (BR-01)
+
+This policy defaults to off. To enable it on the local site at port 5000, run the following from the repository root. Include `--admin` for first-time local admin setup.
+
+```powershell
+npm --prefix backend run both -- --admin --verify-farmers
+```
+
+For later launches use `npm --prefix backend run both -- --verify-farmers`. Leave `--verify-farmers` on each time you want to enforce approvals. Restarting without this option restores normal listing access even if a review is pending. Saved review records persist. The local switch does not configure the network site on port 5001.
+
+1. As a farmer, open My profile, confirm your saved details and select Request verification.
+2. As an admin in a separate browser profile, open Farmer reviews. Match the request reference with the farmer, then independently check identity and farming activity offline. The reference only identifies a request. Define the evidence policy before rollout. The app does not perform automated KYC or request identity documents or ID numbers.
+3. Confirm the check to approve, or choose a reason to reject. The farmer can refresh the status, resolve the issue and resubmit. A new request replaces the previous rejection. The server rejects decisions on obsolete requests.
+
+While enabled, only active, approved farmers can publish or reactivate listings. Marketplace search, nearby results, product details and new checkouts exclude unapproved farms. Existing listings and stock remain stored. Farmers can manage existing orders. Saving farmer profile edits clears the current review, so another approval is needed.
+
+For network or hosted environments, arrange the collection-level `users.update` grant with the database owner first. Configure `KM_FARMER_VERIFICATION=1` consistently on all servers sharing the database and in their permission audit environment. Confirm admin access before enabling. This option does not enable profile editing.
+
 ### Orders, notifications and profile
 
 Search My Orders by crop or order ID. The Returns filter includes all return decisions. Open Track Order for the recorded timeline and available actions.
@@ -154,12 +172,12 @@ The baseline assumes pre-created collections and indexes. These privileges cover
 
 | Collection | Expected actions |
 | --- | --- |
-| users | find, insert, listIndexes, plus update only when profile editing is enabled |
+| users | find, insert, listIndexes, plus update when profile editing or farmer verification is enabled |
 | products | find, insert, update, remove, listIndexes |
 | orders | find, insert, update, listIndexes |
 | testreceipts | find, insert, update, listIndexes |
 
-For optional network profile edits, the database owner must approve the additional collection-level update permission on users for that runtime. Set KM_PROFILE_EDITS=1 consistently in that server and its audit environment only after arranging the grant. The offline db:plan command reads this flag from the shell. The flag makes the audit require users.update and leaves migration grants unchanged. It does not assign Atlas roles. Without the flag, the original baseline applies.
+For optional network profile edits, the database owner must approve the additional collection-level update permission on users for that runtime. Set KM_PROFILE_EDITS=1 consistently in that server and its audit environment only after arranging the grant. The offline db:plan command reads this flag from the shell. The flag makes the audit require users.update and leaves migration grants unchanged. It does not assign Atlas roles. With both profile editing and farmer verification disabled, the original baseline applies.
 
 Exit 0 means the reported grants match the baseline. Exit 1 means the audit could not run. Exit 2 flags missing or broader permissions, unavailable metadata or a TLS issue. A built-in database-wide readWrite role may cover all required operations and still produce REVIEW. Extra schema permissions can be intentional for development bootstrap. Use a separate migration identity for deployment. Do not grant administrative privileges just to make the check work.
 

@@ -1,6 +1,7 @@
 
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const verification = require("../users/verification");
 const User = require("../users/user.model");
 
 function createToken(user) {
@@ -19,7 +20,7 @@ function canEdit(req) {
   return req.app.locals.profileEdits === true || process.env.KM_PROFILE_EDITS === "1";
 }
 
-function publicUser(user) {
+function publicUser(req, user) {
   return {
     id: user._id,
     name: user.name,
@@ -27,6 +28,8 @@ function publicUser(user) {
     role: user.role,
     phone: user.phone,
     address: user.address,
+    verification: verification.summary(req, user),
+    ...(user.role === "admin" && { farmerVerification: verification.enabled(req) }),
   };
 }
 
@@ -102,7 +105,7 @@ exports.register = async (req, res, next) => {
       success: true,
       message: "Account created successfully",
       token,
-      user: publicUser(user),
+      user: publicUser(req, user),
       canEditProfile: canEdit(req),
     });
   } catch (error) {
@@ -157,7 +160,7 @@ exports.login = async (req, res, next) => {
       success: true,
       message: "Login successful",
       token,
-      user: publicUser(user),
+      user: publicUser(req, user),
       canEditProfile: canEdit(req),
     });
   } catch (error) {
@@ -178,7 +181,7 @@ exports.getMe = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      user: publicUser(user),
+      user: publicUser(req, user),
       canEditProfile: canEdit(req),
     });
   } catch (error) {
@@ -208,11 +211,11 @@ exports.updateMe = async (req, res, next) => {
   try {
     const user = await User.findOneAndUpdate(
       { _id: req.user.id, isActive: true },
-      { $set: changes },
+      { $set: changes, ...(req.user.role === "farmer" && { $unset: { verification: 1 } }) },
       { runValidators: true, returnDocument: "after" }
     );
     if (!user) return res.status(404).json({ message: "Active account not found." });
-    return res.set("Cache-Control", "private, no-store").json({ success: true, user: publicUser(user) });
+    return res.set("Cache-Control", "private, no-store").json({ success: true, user: publicUser(req, user) });
   } catch (error) {
     if (error.code === 13) return res.status(503).json({ message: "This server cannot save profile changes." });
     next(error);

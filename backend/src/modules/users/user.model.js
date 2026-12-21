@@ -48,6 +48,17 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    verification: {
+      type: new mongoose.Schema({
+        status: { type: String, enum: ["pending", "approved", "rejected"], required: true },
+        submittedAt: { type: Date, required: true },
+        reviewedAt: Date,
+        reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        reason: { type: String, enum: ["name_mismatch", "farm_unconfirmed", "check_incomplete"] },
+      }),
+      default: undefined,
+    },
+
     isActive: {
       type: Boolean,
       default: true,

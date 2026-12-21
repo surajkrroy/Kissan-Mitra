@@ -287,6 +287,55 @@ test('order and inventory lifecycle', {
     await request('GET', 'admin/accounts?filter=unknown', staff, undefined, 400)
     await request('GET', 'admin/listings?page=0', staff, undefined, 400)
   })
+  await t.test('manual verification gates public listings and checkout, including stale carts', async t => {
+    const User = mongoose.model('User')
+    const route = 'auth/farmer-verification'
+    const queue = 'admin/farmer-verifications'
+    const confirm = { confirm: true }
+    const approve = { decision: 'approved', checked: true }
+    app.locals.farmerVerification = true
+    app.locals.profileEdits = true
+    t.after(async () => {
+      delete app.locals.farmerVerification
+      delete app.locals.profileEdits
+      await User.updateOne({ email: 'farmer@example.test' }, { $unset: { verification: 1 }, $set: { address: '' } })
+    })
+    await request('POST', route, null, confirm, 401)
+    await request('POST', route, buyer, confirm, 403)
+    await request('POST', route, farmer, { ...confirm, status: 'approved' }, 422)
+    await request('POST', 'products', farmer, product, 403)
+    await request('GET', path, null, undefined, 404)
+    assert.equal((await request('GET', 'products')).pagination.total, 0)
+    assert.equal((await request('GET', 'admin/overview', staff)).data.listings, 0)
+    await request('PATCH', path, staff, { status: 'active' }, 403)
+    assert.equal((await request('POST', route, farmer, confirm, 201)).verification.status, 'pending')
+    await request('POST', route, farmer, confirm, 409)
+    await request('GET', queue, farmer, undefined, 403)
+    await request('POST', 'orders', buyer, { attemptId: randomUUID(), deliveryAddress: 'Isolated test',
+      items: [{ productId: id, quantityKg: 1, expectedPricePerKg: 20 }] }, 409)
+    const pending = async () => {
+      const row = (await request('GET', queue, staff)).data[0]
+      assert.deepEqual(Object.keys(row).sort(), ['_id', 'address', 'name', 'verification'])
+      return queue + '/' + row._id + '/' + row.verification._id
+    }
+    const first = await pending()
+    await request('PATCH', first, farmer, approve, 403)
+    await request('PATCH', first, staff, { decision: 'approved' }, 422)
+    await request('PATCH', first, staff, { decision: 'rejected' }, 422)
+    await request('PATCH', first, staff, { decision: 'rejected', reason: 'name_mismatch' })
+    assert.equal((await request('GET', 'auth/me', farmer)).user.verification.reason, 'name_mismatch')
+    await request('POST', route, farmer, confirm, 201)
+    await request('PATCH', first, staff, approve, 409)
+    const second = await pending()
+    await request('PATCH', second, staff, approve)
+    await request('PATCH', second, staff, approve, 409)
+    assert.equal((await request('GET', path)).data.quantityKg, 5)
+    const added = (await request('POST', 'products', farmer, product, 201)).data
+    await request('DELETE', 'products/' + added._id, farmer)
+    await request('PATCH', 'auth/me', farmer, { address: 'Changed' })
+    await request('GET', path, null, undefined, 404)
+    assert.equal((await request('GET', 'auth/me', farmer)).user.verification.status, 'unsubmitted')
+  })
   await t.test('listing moderation respects visibility and current admin role', async () => {
     const listed = await request('GET', 'admin/listings?q=Ranchi', staff)
     const row = listed.data[0]

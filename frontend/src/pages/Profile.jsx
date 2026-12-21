@@ -1,3 +1,4 @@
+import { FarmerReview } from '../components/FarmerReview'
 import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
@@ -60,6 +61,8 @@ export default function Profile() {
             <Link to="/notifications" className="flex items-center gap-2 border-t border-slate-100 pt-4 text-sm font-semibold text-green-700"><Icon name="Notifications"/>Notifications <span className="ml-auto">→</span></Link>
           </div>
         </aside>
+        <div className="min-w-0">
+        <FarmerReview key={String(dirty)} profile dirty={dirty || busy} />
         <form className="km-panel" onSubmit={save}>
           <h2 className="flex items-center gap-2 text-xl font-bold"><Icon name="Profile"/>Personal details</h2>
           {!canEditProfile && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">This server allows viewing your profile only.</p>}
@@ -76,12 +79,15 @@ export default function Profile() {
           {user.role === 'farmer' && <p className="mt-3 text-sm text-slate-600">Your name and locality appear with your listings. Keep your house address private.</p>}
           {user.role === 'buyer' && <p className="mt-3 text-sm text-slate-600">Checkout uses your name and valid mobile number. Existing delivery addresses stay unchanged.</p>}
           {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
+          {dirty && ['approved', 'pending'].includes(user.verification?.status) &&
+            <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Saving these changes resets verification. Your listings will stay off the marketplace until approved again.</p>}
           {saved && <p role="status" className="mt-4 text-green-700">Profile saved.</p>}
           {canEditProfile && <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
             <button type="button" disabled={busy || !dirty} onClick={() => update(values)} className="km-button km-outline disabled:opacity-50">Discard</button>
             <button disabled={busy || !dirty} className="km-button disabled:opacity-50">{busy ? 'Saving…' : 'Save changes'}</button>
           </div>}
         </form>
+        </div>
       </div>
     </div>
   </main>

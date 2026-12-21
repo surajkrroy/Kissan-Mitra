@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const { authenticate, allowRoles } = require("../../middleware/auth");
 const asyncHandler = require("../../utils/asyncHandler");
 const { area, nearbyPipeline } = require("./nearby");
+const review = require("../users/verification");
 const Product = require("./product.model");
 const Order = require("../orders/order.model");
 
@@ -103,6 +104,7 @@ const marketplace = asyncHandler(async (req, res) => {
     );
 
     const filter = {
+      ...await review.publicScope(req),
       status: "active",
       quantityKg: { $gt: 0 },
     };
@@ -241,6 +243,7 @@ router.get(
     }
 
     const item = await Product.findOne({
+      ...await review.publicScope(req),
       _id: req.params.id,
       status: "active",
     }).select("-farmArea").populate("farmer", "name address");
@@ -262,6 +265,9 @@ router.post(
   authenticate,
   allowRoles("farmer"),
   asyncHandler(async (req, res) => {
+    if (!await review.canList(req, req.user.id)) {
+      return res.status(403).json({ message: "Farmer approval is required before publishing. Open My profile." });
+    }
     const error = validateProductInput(req.body);
 
     if (error) {
@@ -388,6 +394,9 @@ router.patch(
       product.status = "sold_out";
     }
 
+    if (product.status === "active" && !await review.canList(req, product.farmer)) {
+      return res.status(403).json({ message: "The farmer needs approval before this listing can go live." });
+    }
     try {
       await product.save();
     } catch (err) {

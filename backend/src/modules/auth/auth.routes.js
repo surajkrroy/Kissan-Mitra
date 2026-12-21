@@ -6,7 +6,8 @@ const {
   getMe,
   updateMe,
 } = require("./auth.controller");
-const { authenticate } = require("../../middleware/auth");
+const review = require("../users/verification");
+const { authenticate, allowRoles } = require("../../middleware/auth");
 
 const router = express.Router();
 
@@ -15,5 +16,8 @@ router.post("/login", login);
 router.get("/me", authenticate, getMe);
 
 router.patch("/me", authenticate, updateMe);
+
+router.post("/farmer-verification", authenticate, allowRoles("farmer"),
+  review.available, review.submit);
 
 module.exports = router;

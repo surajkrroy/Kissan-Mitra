@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { ReviewQueue } from '../components/FarmerReview'
+import { SessionContext } from '../services/apiClient'
+import { useContext, useEffect, useState } from 'react'
 import OrderManager from '../components/OrderManager'
 import { apiRequest, productApi } from '../services/apiClient'
 
@@ -155,6 +157,9 @@ function Directory({ type, onUpdate }) {
 }
 
 export default function AdminDashboard() {
+  const { user } = useContext(SessionContext)
+  const tabs = ['Orders', 'Listings', 'Accounts']
+  if (user.farmerVerification) tabs.push('Farmer reviews')
   const [tab, setTab] = useState('Orders')
   const [revision, setRevision] = useState(0)
   const [reload, setReload] = useState(0)
@@ -169,8 +174,8 @@ export default function AdminDashboard() {
           </div>
           <Overview revision={revision} />
         </header>
-        <div className="mt-6 flex gap-5 border-b border-gray-200">
-          {['Orders', 'Listings', 'Accounts'].map(name => (
+        <div className="mt-6 flex flex-wrap gap-5 border-b border-gray-200">
+          {tabs.map(name => (
             <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
               className="border-b-2 border-transparent pb-3 font-semibold text-gray-600 aria-pressed:border-green-700 aria-pressed:text-green-800">
               {name}
@@ -178,7 +183,7 @@ export default function AdminDashboard() {
           ))}
         </div>
         <div key={reload}>
-          {tab === 'Orders' ? <OrderManager admin onUpdate={update} /> :
+          {tab === 'Farmer reviews' ? <ReviewQueue onUpdate={update} /> : tab === 'Orders' ? <OrderManager admin onUpdate={update} /> :
             <Directory key={tab} type={tab.toLowerCase()} onUpdate={update} />}
         </div>
       </div>

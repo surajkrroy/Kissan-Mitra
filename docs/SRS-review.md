@@ -1,23 +1,23 @@
 # Kissan Mitra requirements review
 
-Reviewed against Experiment 1, the supplied Kisan Mitra SRS. The document is a useful scope statement. Four business rules need decisions before a release can be assessed against it. Location-based discovery is an additional requirement.
+Reviewed against Experiment 1, the supplied Kisan Mitra SRS. Three business rules remain open. BR-01 has a manual review workflow with an evidence policy still to define. Location-based discovery is an additional requirement.
 
 ## Functional coverage
 
 | ID | Current implementation | Remaining work |
 | --- | --- | --- |
-| FR-01 | Farmer registration, sign-in and profile. Profile edits work locally and are optional on the network. | Confirm whether farmer verification is mandatory before publishing. |
+| FR-01 | Farmer registration, sign-in and profile. Profile edits work locally and are optional on the network. | Agree on offline evidence for the optional approval gate before enabling it for all farms. |
 | FR-02 | Farmer listings include crop name, price, weight, description, optional photo URL and location. | Confirm whether a hosted upload or multiple photos are required. |
 | FR-03 | Buyers can register, browse, filter, sort and compare stock and prices. | Listings without a saved area remain searchable by text. |
 | FR-04 | COD and separate test integrations exist. | Live payment, reconciliation, refunds and real receipts remain unverified. Test receipts cannot establish a paid transaction. |
 | FR-05 | Cart, checkout, stock deduction, split orders, status history, cancellation and return review. | Delivery status comes from the order workflow. No courier tracking integration has been established. |
 | FR-06 | In-app order and return updates for farmers and buyers. | Latest 50 events, polling while visible, read status per browser. Decide whether offline push is required. |
-| FR-07 | Admin can view orders, accounts and listings. | Transaction reconciliation, dispute decisions and refund audit history are incomplete. |
+| FR-07 | Admin can view orders, accounts and listings and review pending farmers when enabled. | Transaction reconciliation, dispute decisions and refund audit history are incomplete. |
 | FR-08 | Farmer dashboard shows 7, 30 and 90-day sales and demand, prior-period comparison by crop, and CSV export. | Ordered kilograms indicate demand on this farm only. Delivered order value does not prove payment collection. |
 
 ## Business decisions
 
-- **BR-01** requires identity verification before listing. A farmer role currently permits listing. Define acceptable evidence, who approves it and how existing listings are handled.
+- **BR-01** requires identity verification before listing. Enable manual farmer review to require admin approval for publishing, public visibility and new orders. Existing listings stay stored until approval. Profile changes reset approval. The operator must define acceptable independent evidence and enable the policy on each instance. The app stores the latest request and decision only. A request reference alone cannot verify identity.
 - **BR-02** requires payment before confirmation. The existing COD flow confirms orders before collection. Decide whether to preserve COD as an explicit exception or require prepayment. Existing COD remains available pending that decision.
 - **BR-03** requires admin approval before dispute refunds. A farmer can review returns. Receiving goods does not issue a refund. Specify who resolves disputes and records each refund. Keep simulator reversals separate.
 - **BR-04** requires delivery partner updates within 24 hours. There is no dedicated delivery-partner role. Specify the initial handoff, event deadline, escalation and who can correct status.

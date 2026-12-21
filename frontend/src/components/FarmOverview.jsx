@@ -8,7 +8,7 @@ import { CropImage } from './CropCard'
 const fmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 })
 const panel = 'rounded-2xl border border-green-900/10 bg-white p-5 shadow-xs'
 
-export default function FarmOverview({ products, name }) {
+export default function FarmOverview({ products, name, needsApproval }) {
   const [orders, setOrders] = useState(null)
   useEffect(() => {
     let active = true
@@ -17,7 +17,7 @@ export default function FarmOverview({ products, name }) {
     return () => { active = false }
   }, [])
 
-  const visible = products.filter(row => row.status === 'active' && row.quantityKg > 0)
+  const visible = needsApproval ? [] : products.filter(row => row.status === 'active' && row.quantityKg > 0)
   const stock = visible.reduce((sum, row) => sum + row.quantityKg, 0)
   const pending = orders && orders.filter(row => row.status === 'placed').length
   const delivered = orders && orders.filter(row => !row.testPaymentId && row.status === 'delivered' &&
@@ -36,7 +36,7 @@ export default function FarmOverview({ products, name }) {
     <section className="km-welcome rounded-2xl border border-green-900/10 p-5 sm:p-7">
       <p className="text-xs font-bold uppercase tracking-widest text-green-800">Farmer dashboard</p>
       <h1 className="my-3 max-w-[70%] text-3xl font-bold wrap-anywhere">Welcome, {name}</h1>
-      <Link to="?view=add" className="km-button">＋ Add new crop</Link>
+      <Link to={needsApproval ? '/profile' : '?view=add'} className="km-button">{needsApproval ? 'View verification' : '＋ Add new crop'}</Link>
     </section>
     <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
       {metrics.map(([title, value, icon, style, view]) => <Link key={title} to={'?view=' + view}
@@ -53,12 +53,12 @@ export default function FarmOverview({ products, name }) {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-bold">My crops</h2><Link to="?view=listings" className="text-sm font-semibold text-green-700">View all →</Link>
         </div>
-        {!products.length && <p className="text-sm">Add your first listing to start selling.</p>}
+        {!products.length && <p className="text-sm">{needsApproval ? 'You can add crops after approval.' : 'Add your first listing to start selling.'}</p>}
         {products.slice(0, 4).map(row => <div key={row._id} className="flex flex-wrap items-center gap-3 border-t border-slate-100 py-3 text-sm">
           <CropImage product={row} className="size-12 rounded-lg object-cover" />
           <div className="min-w-0 flex-1"><p className="truncate font-semibold">{row.name}</p>
             <p className="text-xs text-slate-600">{row.quantityKg} kg · ₹{row.pricePerKg}/kg</p></div>
-          <span className="rounded-full bg-green-50 px-3 py-1 text-xs capitalize">{row.status.replace('_', ' ')}</span>
+          <span className="rounded-full bg-green-50 px-3 py-1 text-xs capitalize">{needsApproval && row.status === 'active' ? 'Awaiting approval' : row.status.replace('_', ' ')}</span>
         </div>)}
       </section>
       <section className={panel}>
@@ -81,7 +81,7 @@ export default function FarmOverview({ products, name }) {
       <section className={panel}>
         <h2 className="font-bold">Quick actions</h2>
         <div className="mt-4 grid grid-cols-2 gap-2">
-          {[['?view=add','Leaf','Add crop'], ['?view=orders','Orders','Orders'], ['/mandi-prices','Mandi Prices','Mandi prices'], ['/marketplace','Marketplace','Marketplace']].map(([url, icon, label]) =>
+          {[needsApproval ? ['/profile','Profile','Verification'] : ['?view=add','Leaf','Add crop'], ['?view=orders','Orders','Orders'], ['/mandi-prices','Mandi Prices','Mandi prices'], ['/marketplace','Marketplace','Marketplace']].map(([url, icon, label]) =>
             <Link key={url} to={url} className="flex flex-col items-center gap-2 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-800 hover:bg-green-100"><Icon name={icon} />{label}</Link>)}
         </div>
       </section>

@@ -3,7 +3,7 @@
 const required = {
   // CLI tools can load their environment after importing this module.
   get users() {
-    return ['find', 'insert', 'listIndexes', ...(process.env.KM_PROFILE_EDITS === '1' ? ['update'] : [])]
+    return ['find', 'insert', 'listIndexes', ...(process.env.KM_PROFILE_EDITS === '1' || process.env.KM_FARMER_VERIFICATION === '1' ? ['update'] : [])]
   },
   products: ['find', 'insert', 'update', 'remove', 'listIndexes'],
   orders: ['find', 'insert', 'update', 'listIndexes'],

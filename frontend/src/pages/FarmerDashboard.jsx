@@ -1,3 +1,4 @@
+import { FarmerReview } from '../components/FarmerReview'
 import AreaPicker from '../components/AreaPicker'
 import { categories } from '../services/categories'
 import { useContext, useEffect, useState } from 'react'
@@ -69,6 +70,7 @@ function FarmWorkspace() {
     }
   }
 
+  const needsApproval = user.verification && user.verification.status !== 'approved'
   const adding = view === 'add'
   useEffect(() => {
     if (adding) return
@@ -245,9 +247,10 @@ function FarmWorkspace() {
     <div className="min-h-screen bg-[#f4f8f6] text-green-950">
       <Navbar />
       <main className="km-container py-7">
+        <FarmerReview />
         {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
         {message && <p role="status" className="mb-4 rounded-xl bg-green-100 p-4">{message}</p>}
-        {showForm ? (
+        {showForm && needsApproval ? <Link className="km-button km-outline" to="?view=listings">View my listings</Link> : showForm ? (
           <div className="grid items-start gap-5 xl:grid-cols-[1.8fr_1fr]">
         <form
           onSubmit={handleSubmit}
@@ -389,19 +392,19 @@ function FarmWorkspace() {
           <section>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="text-3xl font-bold">My listings</h1>
-              <Link to="?view=add" className="km-button">＋ Add new crop</Link>
+              {!needsApproval && <Link to="?view=add" className="km-button">＋ Add new crop</Link>}
             </div>
             <div className="my-5 flex flex-wrap items-center gap-2">
               {['all', 'active', 'low stock', 'sold_out', 'hidden', 'no area'].map(key =>
                 <button key={key} aria-pressed={status === key} onClick={() => setStatus(key)}
                   className="rounded-xl bg-white px-4 py-3 text-sm font-semibold capitalize aria-pressed:bg-green-800 aria-pressed:text-white">
-                  {key.replace('_',' ')} ({products.filter(row => matches(row, key)).length})
+                  {needsApproval && key === 'active' ? 'Awaiting approval' : key.replace('_',' ')} ({products.filter(row => matches(row, key)).length})
                 </button>)}
               <input className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-sm sm:ml-auto" type="search"
                 aria-label="Search listings" placeholder="Crop, category or location" value={query} onChange={e => setQuery(e.target.value)} />
             </div>
             {status === 'low stock' && <label className="mb-5 flex flex-wrap items-center gap-3 text-sm font-semibold">
-              Show active listings at or below (kg)
+              {needsApproval ? 'Show listings awaiting approval at or below (kg)' : 'Show active listings at or below (kg)'}
               <input type="number" min="0" step="0.01" value={threshold} onChange={e => setThreshold(e.target.value)}
                 className="w-28 rounded-lg border border-slate-200 bg-white p-2" />
             </label>}
@@ -413,7 +416,7 @@ function FarmWorkspace() {
                     <h3 className="font-bold wrap-anywhere">{product.name}</h3>
                     <p className="text-sm text-slate-600 wrap-anywhere">{product.category} · {product.location}</p>
                     <p className="mt-1 text-sm font-semibold text-green-700">₹{product.pricePerKg}/kg · {product.quantityKg} kg</p>
-                    <p className="text-xs capitalize">{product.status.replace('_',' ')} · {product.farmArea ? 'Nearby enabled' : 'No farm area'}</p>
+                    <p className="text-xs capitalize">{needsApproval && product.status === 'active' ? 'Awaiting approval' : product.status.replace('_',' ')} · {product.farmArea ? 'Nearby enabled' : 'No farm area'}</p>
                     {product.harvestDate && <p className="text-xs">Harvest · {String(product.harvestDate).slice(0,10)}</p>}
                     {product.description && <p className="mt-1 line-clamp-2 text-sm wrap-anywhere">{product.description}</p>}
                   </div>
@@ -421,7 +424,7 @@ function FarmWorkspace() {
                     <button
                       type="button"
                       onClick={() => startEdit(product)}
-                      disabled={actionId !== null || saving || loading}
+                      disabled={needsApproval || actionId !== null || saving || loading}
                       className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50"
                     >
                       Edit
@@ -430,7 +433,7 @@ function FarmWorkspace() {
                     <button
                       type="button"
                       onClick={() => toggleVisibility(product)}
-                      disabled={actionId !== null || saving || loading}
+                      disabled={(needsApproval && product.status === 'hidden') || actionId !== null || saving || loading}
                       className="rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50"
                     >
                       {actionId === product._id
@@ -453,7 +456,7 @@ function FarmWorkspace() {
               </div>}
           </section>
         ) : loading ? <p>Loading dashboard…</p> : error ? <button onClick={loadProducts} className="km-button">Retry</button> :
-          <FarmOverview products={products} name={user.name} />}
+          <FarmOverview products={products} name={user.name} needsApproval={needsApproval} />}
       </main>
     </div>
   )

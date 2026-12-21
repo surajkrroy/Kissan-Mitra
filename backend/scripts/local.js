@@ -140,6 +140,8 @@ async function main() {
   }
   const app = require('../src/app')
   // This flag stays in the local process. The network server never inherits it.
+  app.locals.farmerVerification = process.argv.includes('--verify-farmers')
+  if (app.locals.farmerVerification) console.log('Local farmer verification enabled. Only approved farmers can sell.')
   app.locals.profileEdits = true
   app.locals.paymentSimulator = true
   app.locals.upiLab = process.argv.includes('--upi-lab')

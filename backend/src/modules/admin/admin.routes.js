@@ -5,17 +5,20 @@ const Product = require("../catalogue/product.model");
 const Order = require("../orders/order.model");
 const User = require("../users/user.model");
 
+const review = require("../users/verification");
+
 router.use(authenticate, allowRoles("admin"));
 router.use((_req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   next();
 });
 
-router.get("/overview", asyncHandler(async (_req, res) => {
+router.get("/overview", asyncHandler(async (req, res) => {
+  const scope = await review.publicScope(req);
   const [buyers, farmers, listings, openOrders] = await Promise.all([
     User.countDocuments({ role: "buyer" }),
     User.countDocuments({ role: "farmer" }),
-    Product.countDocuments({ status: "active", quantityKg: { $gt: 0 } }),
+    Product.countDocuments({ ...scope, status: "active", quantityKg: { $gt: 0 } }),
     Order.countDocuments({ status: { $in: ["placed", "accepted", "packed", "shipped"] } }),
   ]);
   res.json({ success: true, data: { buyers, farmers, listings, openOrders } });
@@ -47,5 +50,8 @@ router.get("/accounts", directory(User, "name role isActive createdAt",
   ["name"], "role", ["buyer", "farmer", "admin"]));
 router.get("/listings", directory(Product, "name farmer quantityKg pricePerKg status location updatedAt",
   ["name", "location"], "status", ["active", "hidden", "sold_out"]));
+
+router.get("/farmer-verifications", review.available, review.queue);
+router.patch("/farmer-verifications/:id/:requestId", review.available, review.decide);
 
 module.exports = router;

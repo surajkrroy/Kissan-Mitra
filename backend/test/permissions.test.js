@@ -63,9 +63,13 @@ test('time-series grants do not mask regular privileges or satisfy missing ones'
   assert.ok(assess(auth([buckets]), database).missing.includes('orders.update'))
 })
 
-test('only the profile editing runtime opts into updates on users', t => {
+test('profile edits and farmer reviews each require updates on users', t => {
+  const flag = process.env.KM_FARMER_VERIFICATION
+  process.env.KM_FARMER_VERIFICATION = '0'
   const original = process.env.KM_PROFILE_EDITS
   t.after(() => {
+    if (flag === undefined) delete process.env.KM_FARMER_VERIFICATION
+    else process.env.KM_FARMER_VERIFICATION = flag
     if (original === undefined) delete process.env.KM_PROFILE_EDITS
     else process.env.KM_PROFILE_EDITS = original
   })
@@ -75,4 +79,7 @@ test('only the profile editing runtime opts into updates on users', t => {
   assert.deepEqual(assess(auth(updates), database).review, [])
   process.env.KM_PROFILE_EDITS = '0'
   assert.ok(assess(auth(updates), database).review.length)
+  process.env.KM_FARMER_VERIFICATION = '1'
+  assert.deepEqual(assess(auth(baseline), database).missing, ['users.update'])
+  assert.deepEqual(assess(auth(updates), database).review, [])
 })

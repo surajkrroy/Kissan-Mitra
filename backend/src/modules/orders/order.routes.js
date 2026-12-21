@@ -2,6 +2,7 @@ const router = require("express").Router();
 const mongoose = require("mongoose");
 const { authenticate, allowRoles } = require("../../middleware/auth");
 const asyncHandler = require("../../utils/asyncHandler");
+const review = require("../users/verification");
 const Product = require("../catalogue/product.model");
 const Order = require("./order.model");
 const verifyLabPayment = require("./upiLab");
@@ -147,6 +148,10 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   }
   // Only the opaque attempt key and integer paise go to the local lab.
   const labKey = lab && createHash("sha256").update(receiptId).digest("hex");
+  if (online && review.enabled(req) && !await Receipt.exists({ _id: receiptId, "orders.0": { $exists: true } })) {
+    const count = await Product.countDocuments({ _id: { $in: [...normalized.keys()] }, ...await review.publicScope(req) });
+    if (count !== normalized.size) return res.status(409).json({ message: "A listing is unavailable. Review your cart." });
+  }
   const paid = online && await razorpay.prepare(Receipt, receiptId, fingerprint, normalized, expectedPrices, req.body.proof);
   if (paid?.checkout) return res.status(202).set("Cache-Control", "no-store").json({ checkout: paid.checkout });
   let verified;
@@ -170,6 +175,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
       for (const [productId, quantityKg] of normalized) {
         const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { returnDocument: "after", session });
         if (!product) { const error = new Error("One or more products are unavailable or have insufficient stock"); error.statusCode = 409; throw error; }
+        if (!groups.has(String(product.farmer)) && !await review.canList(req, product.farmer, session)) {
+          throw Object.assign(new Error("A listing is awaiting farmer approval. Review your cart."), { statusCode: 409 });
+        }
         // A mismatch aborts the whole checkout, including earlier stock deductions.
         if (expectedPrices.has(productId) && expectedPrices.get(productId) !== product.pricePerKg) {
           const error = new Error("Price changed. Remove " + product.name + " and add it again to review the new price.");
