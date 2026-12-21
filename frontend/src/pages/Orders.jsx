@@ -98,7 +98,7 @@ function Orders() {
                       </div>
 
                       <span className="w-fit rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700">
-                        {statusLabel(order.status)}
+                        {order.returnStatus ? order.returnStatus.replaceAll('_', ' ') : statusLabel(order.status)}
                       </span>
                     </div>
 
@@ -139,7 +139,7 @@ function Orders() {
 
                     {order.testPaymentId && (
                       <p className="mt-3 text-sm font-semibold text-amber-800">
-                        {order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
+                        {order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment : order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
                   {order.labRefund && <span className="block mt-1">
                     {order.labRefund === 'confirmed' ? 'Demo refund confirmed' : 'Demo refund pending verification'} · ₹{Number(order.totalAmount).toFixed(2)}
                   </span>}

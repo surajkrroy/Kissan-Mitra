@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { apiRequest } from '../services/apiClient'
+import { apiRequest, SessionContext } from '../services/apiClient'
 
 const stages = ['placed', 'accepted', 'packed', 'shipped', 'delivered']
 const labels = {
@@ -10,6 +10,10 @@ const labels = {
   shipped: 'Shipped',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
+  return_requested: 'Return requested',
+  return_approved: 'Return approved',
+  return_rejected: 'Return declined',
+  returned: 'Return received',
 }
 
 const price = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
@@ -22,13 +26,14 @@ function Timeline({ order }) {
   const cancelled = order.status === 'cancelled'
   const steps = cancelled
     ? [...stages.filter(stage => dates.has(stage)), 'cancelled']
-    : stages
+    : [...stages, ...history.filter(row => row.status.startsWith('return')).map(row => row.status)]
+  const latest = order.returnStatus || order.status
 
   return (
     <ol aria-label="Order progress" className="mt-6">
       {steps.map((stage, index) => {
-        const current = stage === order.status
-        const reached = index <= steps.indexOf(order.status)
+        const current = stage === latest
+        const reached = index <= steps.indexOf(latest)
         const date = dates.get(stage)
         return (
           <li key={stage} aria-current={current ? 'step' : undefined}
@@ -64,6 +69,27 @@ function TrackingDetails({ id }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
+  const { user } = useContext(SessionContext)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+
+  async function change(status) {
+    if (busy || (status === 'cancelled' && !window.confirm('Cancel this order? This cannot be undone.'))) return
+    setBusy(true)
+    setActionError('')
+    try {
+      const { data } = await apiRequest('/orders/' + encodeURIComponent(id) + '/status', {
+        method: 'PATCH', body: JSON.stringify({ status, reason }),
+      })
+      setOrder(data)
+    } catch (err) {
+      setActionError(err.message || 'Refresh to check the latest status.')
+    } finally {
+      setRevision(value => value + 1)
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -77,7 +103,7 @@ function TrackingDetails({ id }) {
         const match = data.find(row => row._id === id)
         setOrder(match || null)
         setError(match ? '' : 'Order not found for this account.')
-        if (match && (!complete(match.status) || match.labRefund === 'pending')) timer = setTimeout(load, 15000)
+        if (match && (!complete(match.status) || ['return_requested', 'return_approved'].includes(match.returnStatus) || match.labRefund === 'pending')) timer = setTimeout(load, 15000)
       } catch (err) {
         if (controller.signal.aborted) return
         setOrder(null)
@@ -115,10 +141,33 @@ function TrackingDetails({ id }) {
               <h2 className="text-xl font-bold">#{order._id.slice(-6).toUpperCase()}</h2>
               <span role="status" className={'rounded-full px-3 py-1 text-sm font-semibold ' +
                 (order.status === 'cancelled' ? 'bg-red-50 text-red-800' : 'bg-green-100 text-green-800')}>
-                {labels[order.status]}
+                {labels[order.returnStatus || order.status]}
               </span>
             </div>
             <Timeline order={order} />
+            {user?.role === 'buyer' && ['placed', 'accepted'].includes(order.status) && (
+              <button disabled={busy || loading} onClick={() => change('cancelled')}
+                className="mt-6 rounded-lg border border-red-300 px-4 py-2 font-semibold text-red-700 disabled:opacity-50">
+                {busy ? 'Cancelling…' : 'Cancel order'}
+              </button>
+            )}
+            {user?.role === 'buyer' && order.status === 'delivered' && !order.returnStatus && (
+              <form className="mt-6 border-t border-gray-200 pt-4" onSubmit={event => {
+                event.preventDefault()
+                change('return_requested')
+              }}>
+                <label className="font-semibold">Reason for returning this order
+                  <textarea required maxLength={300} value={reason} onChange={e => setReason(e.target.value)}
+                    className="mt-2 block w-full rounded-lg border border-gray-300 p-3 font-normal" />
+                </label>
+                <button disabled={busy || !reason.trim()} className="mt-3 rounded-lg bg-green-700 px-4 py-2 font-semibold text-white disabled:opacity-50">
+                  {busy ? 'Submitting…' : 'Request return'}
+                </button>
+              </form>
+            )}
+            {order.returnStatus && <p className="mt-4 break-words text-sm">Reason · {order.returnReason}</p>}
+            {order.status === 'delivered' && <p className="mt-2 text-sm text-gray-600">Returns are reviewed separately. No automatic refund.</p>}
+            {actionError && <p role="alert" className="mt-3 text-red-700">{actionError}</p>}
             {!complete(order.status) && <p className="mt-6 text-sm text-gray-500">Updates every 15 seconds.</p>}
           </section>
           <section className="min-w-0 rounded-2xl bg-white p-6 shadow-sm [overflow-wrap:anywhere]">
@@ -136,9 +185,10 @@ function TrackingDetails({ id }) {
               {order.canUpdateStatus === false ? 'Your subtotal' : 'Order total'}
               <span>{price.format(order.totalAmount)}</span>
             </p>
+            {!order.testPaymentId && <p className="mt-3 text-sm">Cash on delivery</p>}
             {order.testPaymentId && (
               <p className="mt-3 text-sm font-semibold text-amber-800">
-                {order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
+                {order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment : order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
                   {order.labRefund && <span className="block mt-1">
                     {order.labRefund === 'confirmed' ? 'Demo refund confirmed' : 'Demo refund pending verification'} · ₹{Number(order.totalAmount).toFixed(2)}
                   </span>}

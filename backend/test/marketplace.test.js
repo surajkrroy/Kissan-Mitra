@@ -467,6 +467,99 @@ test('order and inventory lifecycle', {
     assert.equal((await request('GET', path)).data.quantityKg, 3)
   })
 
+  await t.test('buyer actions enforce ownership, delivery, review and one-time stock changes', async () => {
+    const otherBuyer = await register('otherreturnbuyer', 'buyer')
+    const listing = (await request('POST', 'products', farmer, { ...product, quantityKg: 10, pricePerKg: 35 }, 201)).data._id
+    const place = async () => (await request('POST', 'orders', buyer, {
+      attemptId: randomUUID(), deliveryAddress: 'Test address Ranchi',
+      items: [{ productId: listing, quantityKg: 5, expectedPricePerKg: 35 }],
+    }, 201)).data._id
+    let key = await place()
+    const act = (token, status, code = 200, reason = 'Damaged') =>
+      request('PATCH', 'orders/' + key + '/status', token, { status, reason }, code)
+    const stock = async () => (await request('GET', 'products/' + listing)).data.quantityKg
+    await act(otherBuyer, 'cancelled', 403)
+    await act(buyer, 'accepted', 403)
+    await act(buyer, 'return_requested', 409)
+    await act(buyer, 'cancelled')
+    await act(buyer, 'cancelled', 409)
+    assert.equal(await stock(), 10)
+    key = await place()
+    for (const status of ['accepted', 'packed', 'shipped', 'delivered']) await act(farmer, status)
+    await act(buyer, 'cancelled', 409)
+    await act(otherBuyer, 'return_requested', 403)
+    await act(buyer, 'return_requested', 422, ' ')
+    await act(buyer, 'return_requested')
+    await act(buyer, 'return_requested', 409)
+    await act(buyer, 'return_approved', 403)
+    await act(farmer, 'returned', 409)
+    await act(farmer, 'return_approved')
+    await act(farmer, 'return_rejected', 409)
+    const result = (await act(farmer, 'returned')).data
+    assert.equal(result.returnStatus, 'returned')
+    assert.equal(result.returnReason, 'Damaged')
+    await act(farmer, 'returned', 409)
+    assert.equal(await stock(), 5)
+  })
+
+  await t.test('Razorpay test checkout binds the amount, verifies capture and tolerates retries', async t => {
+    const gateway = require('../src/modules/orders/razorpayTest')
+    const config = { RAZORPAY_TEST_KEY_ID: 'rzp_test_fixture', RAZORPAY_TEST_KEY_SECRET: randomUUID() }
+    assert.equal(gateway.enabled(config, 'kisanmitra'), true)
+    assert.equal(gateway.enabled({ ...config, RAZORPAY_TEST_KEY_ID: 'rzp_live_fixture' }, 'kisanmitra'), false)
+    assert.equal(gateway.enabled(config, 'kisanmitra_local'), false)
+    assert.equal(gateway.enabled({ ...config, NODE_ENV: 'production' }, 'kisanmitra'), false)
+    const original = { ...process.env }
+    t.after(() => {
+      for (const key of Object.keys(config)) {
+        if (original[key] === undefined) delete process.env[key]
+        else process.env[key] = original[key]
+      }
+    })
+    const listing = (await request('POST', 'products', farmer, { ...product, quantityKg: 15, pricePerKg: 35 }, 201)).data._id
+    const data = { attemptId: randomUUID(), paymentMethod: 'razorpay-test', deliveryAddress: 'Dummy address Ranchi',
+      items: [{ productId: listing, quantityKg: 5, expectedPricePerKg: 35 }] }
+    const post = (status, proof) => request('POST', 'orders', buyer, { ...data, proof }, status)
+    const stock = async () => (await request('GET', 'products/' + listing)).data.quantityKg
+    await post(403)
+    Object.assign(process.env, config)
+    t.mock.method(gateway, 'enabled', () => true)
+    let creates = 0
+    const payment = { id: 'pay_1', order_id: 'order_1', amount: 17500, amount_refunded: 0, currency: 'INR',
+      captured: false, status: 'authorized' }
+    t.mock.method(gateway, 'api', async (path, body) => {
+      if (path === 'orders') return { ...body, id: 'order_' + (++creates) }
+      if (path === 'payments/pay_1') return payment
+      if (path === 'orders/order_1/payments') return { items: [] }
+      if (path === 'orders/order_2/payments') return { items: [{ ...payment, id: 'pay_2', order_id: 'order_2' }] }
+      throw Error('Unexpected gateway request')
+    })
+    const start = await post(202)
+    assert.equal(start.checkout.amount, 17500)
+    assert.ok(!JSON.stringify(start).includes(config.RAZORPAY_TEST_KEY_SECRET))
+    assert.deepEqual(await post(202), start)
+    assert.equal(creates, 1)
+    const proof = { razorpay_order_id: 'order_1', razorpay_payment_id: 'pay_1',
+      razorpay_signature: require('node:crypto').createHmac('sha256', config.RAZORPAY_TEST_KEY_SECRET)
+        .update('order_1|pay_1').digest('hex') }
+    await post(403, { ...proof, razorpay_signature: '0'.repeat(64) })
+    await post(409, proof)
+    payment.status = 'captured'
+    payment.captured = true
+    payment.amount = 1
+    await post(409, proof)
+    assert.equal(await stock(), 15)
+    payment.amount = 17500
+    const placed = await Promise.all([post(201, proof), post(201, proof)])
+    assert.equal(placed[0].data._id, placed[1].data._id)
+    assert.equal(placed[0].data.razorpayTestPayment, 'pay_1')
+    assert.equal(await stock(), 10)
+    data.attemptId = randomUUID()
+    await post(202)
+    assert.equal((await post(201)).data.razorpayTestPayment, 'pay_2')
+    assert.equal(await stock(), 5)
+  })
+
   await t.test('bootstrap creates only one admin and verifies login and dashboard access', async () => {
     const { createAdmin, adminStatus } = require('../scripts/admin')
     const password = randomUUID()

@@ -7,8 +7,16 @@ Kissan Mitra connects farmers and buyers through a React marketplace and an Expr
 - Farmers can list crops, edit stock, hide listings, fulfil orders and cancel eligible orders.
 - Buyers can search by crop or location, filter by category, manage a browser-local cart and track deliveries.
 - Checkout creates one order per farmer in a single transaction. A stock shortage or a changed price cancels the transaction.
-- The order lifecycle runs from placed to accepted, packed, shipped and delivered. Placed and accepted orders can be cancelled. Cancellation restores stock.
+- The order lifecycle runs from placed to accepted, packed, shipped and delivered. Placed and accepted orders can be cancelled. Cancellation by the buyer, farmer or admin restores stock once. After delivery the buyer can request a full order return with a reason. The farmer or admin may approve or decline, then acknowledge receipt. Mixed legacy orders need admin review. Returned produce is not automatically restocked or refunded.
 - Existing admins land on `/admin/dashboard` after login. Public registration supports buyer and farmer accounts.
+
+## Razorpay Test Mode on the network site
+
+Use a project test account configured for automatic capture. Add RAZORPAY_TEST_KEY_ID (rzp_test_ prefix) and RAZORPAY_TEST_KEY_SECRET to backend/.env only. Never commit or share credentials. Restart with `npm run both -- --upi-lab` in backend. On port 5001 open a new buyer checkout and choose **Online payment · Razorpay Test Mode**. Use dummy details and test instruments only. The local site retains its separate UPI Lab. Existing COD orders stay COD.
+
+The backend calculates INR paise from current product prices, binds one gateway order to a buyer checkout, verifies signed callbacks and checks capture with Razorpay. Only verified test payments create development orders and deduct stock. After a lost callback use **Retry same checkout** in the original tab to check the saved gateway order. **Check status** reads the app receipt only. If gateway order creation fails ambiguously before the checkout opens, close the attempt and start again.
+
+Test mode does not move real money. There is no inventory reservation, webhook reconciliation or automatic Razorpay refund. If a payment succeeds but inventory changes or a checkout closes, review the unmatched test payment in the test dashboard. Do not enable live payments with this workflow.
 
 ## Admin dashboard
 

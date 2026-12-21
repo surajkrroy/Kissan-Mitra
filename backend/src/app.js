@@ -21,6 +21,11 @@ if (serveFrontend && !fs.existsSync(path.join(frontend, "index.html"))) {
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
+      ...(require("./modules/orders/razorpayTest").enabled() && {
+          scriptSrc: ["'self'", "https://checkout.razorpay.com"],
+          frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
+          connectSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com", "https://lumberjack.razorpay.com"],
+        }),
       imgSrc: ["'self'", "data:", "https:"],
       upgradeInsecureRequests: process.env.NODE_ENV === "production" ? [] : null,
     },

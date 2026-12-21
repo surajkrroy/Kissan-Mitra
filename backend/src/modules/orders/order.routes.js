@@ -6,10 +6,12 @@ const Product = require("../catalogue/product.model");
 const Order = require("./order.model");
 const verifyLabPayment = require("./upiLab");
 const { createHash } = require("node:crypto");
+const razorpay = require("./razorpayTest");
 router.use(authenticate);
 
 router.get("/payment-options", allowRoles("buyer"), (req, res) => {
   res.set("Cache-Control", "private, no-store").json({
+    razorpayTest: razorpay.enabled(),
     simulator: req.app.locals.paymentSimulator === true,
     upiLab: req.app.locals.paymentSimulator === true && req.app.locals.upiLab === true,
   });
@@ -21,6 +23,7 @@ const Receipt = mongoose.model("CheckoutReceipt", new mongoose.Schema({
   request: String,
   orders: [mongoose.Schema.Types.ObjectId],
   closed: Boolean,
+  rzpStarted: Boolean, rzpOrder: String, rzpAmount: Number, rzpKey: String,
   labDue: Date,
   sentTarget: Number,
   refundedPaise: Number,
@@ -78,6 +81,11 @@ function farmerView(order, farmerId) {
 
 router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   const { items, deliveryAddress, paymentMethod = "cod", attemptId: bodyId, scenario } = req.body || {};
+  const online = paymentMethod === "razorpay-test";
+  if (online && !razorpay.enabled()) return res.status(403).json({ message: "Razorpay test checkout disabled." });
+  if (online && typeof deliveryAddress === "string" && deliveryAddress.trim().length > 500) {
+    return res.status(422).json({ message: "Delivery address is too long." });
+  }
   const lab = paymentMethod === "upi-lab";
   const simulation = paymentMethod === "simulator" || lab;
   if (lab && req.app.locals.upiLab !== true) {
@@ -87,7 +95,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     return res.status(403).json({ message: "Test payments are available only on the local site." });
   }
   if (lab ? scenario !== undefined : simulation ? !["approve", "decline", "cancel"].includes(scenario)
-      : paymentMethod !== "cod" || scenario !== undefined) {
+      : (!online && paymentMethod !== "cod") || scenario !== undefined) {
     return res.status(422).json({ message: "Invalid payment option." });
   }
   const attemptId = req.get("Idempotency-Key") ?? bodyId;
@@ -128,6 +136,8 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   }
   // Only the opaque attempt key and integer paise go to the local lab.
   const labKey = lab && createHash("sha256").update(receiptId).digest("hex");
+  const paid = online && await razorpay.prepare(Receipt, receiptId, fingerprint, normalized, expectedPrices, req.body.proof);
+  if (paid?.checkout) return res.status(202).set("Cache-Control", "no-store").json({ checkout: paid.checkout });
   let verified;
   const session = await mongoose.startSession();
   let orders;
@@ -171,12 +181,17 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
       }
       const documents = Array.from(groups.values(), items => ({
         buyer: req.user.id,
-        ...(simulation && { testPaymentId: attemptId }),
+        ...((simulation || online) && { testPaymentId: attemptId }),
+        ...(online && { razorpayTestPayment: paid.id }),
         items,
         totalAmount: totalFor(items),
         deliveryAddress: deliveryAddress.trim(),
         statusHistory: [{ status: "placed", by: req.user.id }],
       }));
+      if (online && (!paid.id || prior.rzpOrder !== paid.orderId ||
+          documents.reduce((sum, doc) => sum + Math.round(doc.totalAmount * 100), 0) !== paid.amount)) {
+        throw Object.assign(Error("Test payment total changed. Review checkout."), { statusCode: 409 });
+      }
       if (lab) {
         const amount = documents.reduce((sum, order) => sum + Math.round(order.totalAmount * 100), 0);
         // A MongoDB transaction retry must not submit another demo payment.
@@ -218,15 +233,44 @@ router.get("/mine", asyncHandler(async (req, res) => {
     : orders;
   res.json({ success: true, data });
 }));
-router.patch("/:id/status", allowRoles("farmer", "admin"), asyncHandler(async (req, res) => {
+router.patch("/:id/status", allowRoles("buyer", "farmer", "admin"), asyncHandler(async (req, res) => {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ success: false, message: "Invalid order ID" });
+  const buyer = req.user.role === "buyer";
+  const nextStatus = req.body?.status;
+  if (typeof nextStatus !== "string") return res.status(400).json({ success: false, message: "Status required" });
   const allowedTransitions = { placed: ["accepted", "cancelled"], accepted: ["packed", "cancelled"], packed: ["shipped"], shipped: ["delivered"] };
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ success: false, message: "Order not found" });
-  if (req.user.role !== "admin" &&
+  if (buyer && (String(order.buyer) !== req.user.id || !["cancelled", "return_requested"].includes(nextStatus))) {
+    return res.status(403).json({ success: false, message: "Action not allowed" });
+  }
+  if (!buyer && req.user.role !== "admin" &&
       !order.items.every(item => String(item.farmer) === req.user.id)) {
     return res.status(403).json({ success: false, message: "You can manage only orders entirely from your farm" });
   }
-  const nextStatus = req.body.status;
+  // Keep delivery history intact. A returned crop needs inspection before resale.
+  if (["return_requested", "return_approved", "return_rejected", "returned"].includes(nextStatus)) {
+    if (buyer !== (nextStatus === "return_requested")) {
+      return res.status(403).json({ success: false, message: "Action not allowed" });
+    }
+    const previous = nextStatus === "return_requested" ? null :
+      nextStatus === "returned" ? "return_approved" : "return_requested";
+    const changes = { returnStatus: nextStatus };
+    if (buyer) {
+      const reason = req.body.reason;
+      if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 300) {
+        return res.status(422).json({ success: false, message: "Enter a return reason (1–300 characters)." });
+      }
+      changes.returnReason = reason.trim();
+    }
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, status: "delivered", returnStatus: previous, ...(buyer && { buyer: req.user.id }) },
+      { $set: changes, $push: { statusHistory: { status: nextStatus, by: req.user.id, at: new Date() } } },
+      { returnDocument: "after", runValidators: true }
+    );
+    if (!updated) return res.status(409).json({ success: false, message: "Return unavailable. Check the latest order status." });
+    return res.json({ success: true, data: updated });
+  }
   if (!allowedTransitions[order.status]?.includes(nextStatus)) return res.status(409).json({ success: false, message: `Cannot change order from ${order.status} to ${nextStatus}` });
   const session = await mongoose.startSession();
 

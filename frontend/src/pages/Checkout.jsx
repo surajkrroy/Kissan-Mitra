@@ -1,3 +1,4 @@
+import { openTestCheckout } from '../services/razorpayTest'
 import { cartKey, readCart } from '../services/cart'
 import { useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -35,6 +36,7 @@ function Checkout() {
   const [error, setError] = useState('')
   const navigate = useNavigate()
   const [lab, setLab] = useState(false)
+  const [razorpay, setRazorpay] = useState(false)
   const [simulator, setSimulator] = useState(false)
   const [method, setMethod] = useState('cod')
   const pendingKey = 'km_pending_' + key
@@ -64,7 +66,7 @@ function Checkout() {
   useEffect(() => {
     const controller = new AbortController()
     apiRequest('/orders/payment-options', { signal: controller.signal })
-      .then(data => { setSimulator(data.simulator === true); setLab(data.upiLab === true) })
+      .then(data => { setSimulator(data.simulator === true); setLab(data.upiLab === true); setRazorpay(data.razorpayTest === true) })
       .catch(() => setSimulator(false))
     return () => controller.abort()
   }, [])
@@ -172,7 +174,7 @@ function Checkout() {
       setError('Delivery details are too long. Please shorten the address.')
       return
     }
-    const payment = method === 'cod' || method === 'upi-lab'
+    const payment = ['cod', 'upi-lab', 'razorpay-test'].includes(method)
       ? { paymentMethod: method } : { paymentMethod: 'simulator', scenario: method }
     const data = { items, deliveryAddress, ...payment }
     setLoading(true)
@@ -202,7 +204,12 @@ function Checkout() {
 
   async function send(attempt, data) {
     try {
-      const result = await orderApi.create(data, attempt.id)
+      let result = await orderApi.create(data, attempt.id)
+      if (attempt.method === 'razorpay-test' && result.checkout) {
+        const proof = await openTestCheckout(result.checkout, attempt.total)
+        if (stored(localStorage, pendingKey)?.id !== attempt.id) throw Error('Checkout changed. Check My Orders.')
+        result = await orderApi.create({ ...data, proof }, attempt.id)
+      }
       if (!result.success || !result.data) throw Error('Unconfirmed checkout')
       finish(key, pendingKey, attempt)
       navigate('/orders', { replace: true })
@@ -213,7 +220,7 @@ function Checkout() {
       } else {
         setPending(attempt)
         setCheck(n => n + 1)
-        setError(err.status ? err.message : 'Response interrupted. Check the order before retrying.')
+        setError(err.status || attempt.method === 'razorpay-test' ? err.message : 'Response interrupted. Check the order before retrying.')
       }
     }
   }
@@ -254,6 +261,7 @@ function Checkout() {
             <h2 className="text-xl font-bold">Check your previous checkout</h2>
             <p className="mt-3">₹{formatPrice(pending.total)} · {pending.method === 'cod' ? 'Cash on delivery' : 'Test payment'}</p>
             <p className="my-3 text-gray-600">We check for an existing order before starting another checkout. Closing an attempt blocks late submissions and keeps your cart.</p>
+            {pending.method === 'razorpay-test' && <p>Retry the same checkout to verify a missed payment before closing. Closing does not refund a test payment.</p>}
             {pending.method === 'upi-lab' && <p>Closing requests a demo refund check for any unmatched debit. Keep UPI Lab running and verify the ledger.</p>}
             {error && <p role="alert" className="my-3 text-red-700">{error}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-4">
@@ -385,6 +393,18 @@ function Checkout() {
                       onChange={() => { setMethod('cod'); setError('') }} />
                     <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
                   </label>
+                  {razorpay && (
+                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-blue-300 bg-blue-50 p-4">
+                      <input type="radio" name="method" className="mt-1" checked={method === 'razorpay-test'}
+                        disabled={loading} onChange={() => { setMethod('razorpay-test'); setError('') }} />
+                      <span><strong>Online payment · Razorpay Test Mode</strong><br />
+                        Use test details only. No real money moves. A successful test creates orders and reduces development stock.
+                      </span>
+                    </label>
+                  )}
+                  {!razorpay && !lab && !simulator && (
+                    <p className="mt-3 text-sm text-gray-600">Online payment is unavailable here. No advance payment is required.</p>
+                  )}
                   {lab && (
                     <label className="mt-4 flex items-start gap-3 rounded-xl border border-indigo-300 bg-indigo-50 p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'upi-lab'} disabled={loading}
@@ -491,7 +511,7 @@ function Checkout() {
                     disabled={loading || cartItems.length === 0}
                     className="mt-6 w-full px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'Processing…' : method === 'cod' ? 'Place Order' : 'Run test payment'}
+                    {loading ? 'Processing…' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
                   </button>
 
                   <Link

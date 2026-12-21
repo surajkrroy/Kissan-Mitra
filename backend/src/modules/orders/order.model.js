@@ -12,10 +12,13 @@ const orderSchema = new mongoose.Schema({
   items: { type: [orderItemSchema], validate: v => v.length > 0 },
   totalAmount: { type: Number, required: true, min: 0 },
   labRefund: { type: String, enum: ['pending', 'confirmed'] },
+  razorpayTestPayment: { type: String, immutable: true },
   labTransaction: { type: String, immutable: true },
   testPaymentId: { type: String, immutable: true },
   deliveryAddress: { type: String, required: true, trim: true, maxlength: 500 },
   status: { type: String, enum: ["placed", "accepted", "packed", "shipped", "delivered", "cancelled"], default: "placed", index: true },
+  returnStatus: { type: String, enum: ["return_requested", "return_approved", "return_rejected", "returned"] },
+  returnReason: { type: String, maxlength: 300 },
   statusHistory: [{ status: String, at: { type: Date, default: Date.now }, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" } }],
 }, { timestamps: true, versionKey: false });
 module.exports = mongoose.model("Order", orderSchema);

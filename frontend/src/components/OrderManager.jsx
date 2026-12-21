@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { orderApi } from '../services/apiClient'
 
 const nextAction = {
+  return_requested: ['return_approved', 'Approve return'],
+  return_approved: ['returned', 'Confirm goods received'],
   placed: ['accepted', 'Accept order'],
   accepted: ['packed', 'Mark packed'],
   packed: ['shipped', 'Mark shipped'],
@@ -43,15 +45,17 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
     if (status === 'cancelled' &&
         !window.confirm('Cancel order ' + label + '? Stock will be restored.')) return
 
+    if (status === 'returned' && !window.confirm('Have you received the returned goods?')) return
+    if (status === 'return_rejected' && !window.confirm('Decline this return request?')) return
     setBusy(id)
     setError('')
     setMessage('')
     try {
       const { data } = await orderApi.updateStatus(id, status)
       setOrders(current => current.map(row => row._id === id
-        ? { ...row, status: data.status, statusHistory: data.statusHistory }
+        ? { ...row, status: data.status, returnStatus: data.returnStatus, statusHistory: data.statusHistory }
         : row))
-      setMessage('Order ' + label + ' ' + data.status + '.')
+      setMessage('Order ' + label + ' ' + (data.returnStatus || data.status).replaceAll('_', ' ') + '.')
       onUpdate?.()
       if (data.status === 'cancelled') await onStockChange?.()
     } catch (err) {
@@ -67,9 +71,9 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
     }
   }
 
-  const open = orders.filter(order => nextAction[order.status])
+  const open = orders.filter(order => nextAction[order.returnStatus || order.status])
   const filtered = view === 'Open' ? open : view === 'Closed'
-    ? orders.filter(order => !nextAction[order.status]) : orders
+    ? orders.filter(order => !nextAction[order.returnStatus || order.status]) : orders
 
   const query = search.trim().toLowerCase()
   const visible = !query ? filtered : filtered.filter(order =>
@@ -103,7 +107,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
       {loading ? <p role="status">Loading orders…</p> : !visible.length && !error
         ? <p className="rounded-xl bg-white p-6">No orders in this view.</p>
         : visible.map(order => {
-          const action = nextAction[order.status]
+          const action = nextAction[order.returnStatus || order.status]
           const readOnly = order.canUpdateStatus === false
           return (
             <article key={order._id} className="mb-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm [overflow-wrap:anywhere]">
@@ -111,7 +115,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
                 <h3 className="font-bold">Order #{order._id.slice(-6)}</h3>
                 <span className={'rounded-full px-3 py-1 text-sm font-semibold capitalize ' +
                   (order.status === 'cancelled' ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-800')}>
-                  {order.status}
+                  {(order.returnStatus || order.status).replaceAll('_', ' ')}
                 </span>
               </div>
               <p className="mt-1 text-sm text-gray-600">
@@ -127,7 +131,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
               </ul>
               {order.testPaymentId && (
                 <p className="mt-3 text-sm font-semibold text-amber-800">
-                  {order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
+                  {order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment : order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
                   {order.labRefund && <span className="block mt-1">
                     {order.labRefund === 'confirmed' ? 'Demo refund confirmed' : 'Demo refund pending verification'} · ₹{Number(order.totalAmount).toFixed(2)}
                   </span>}
@@ -137,6 +141,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
               <p className="mt-2 text-sm text-gray-700">Delivery · {order.deliveryAddress}</p>
               {admin && <Link to={'/order-tracking?id=' + order._id}
                 className="mt-3 inline-block font-semibold text-green-800 underline">View timeline</Link>}
+              {order.returnStatus && <p className="mt-3 break-words text-sm">Reason · {order.returnReason}. Refund and restocking are separate.</p>}
               {readOnly ? <p className="mt-3 text-sm text-amber-900">Mixed order · Only an admin can change its status.</p>
                 : action && (
                   <div className="mt-4 flex flex-wrap gap-3">
@@ -144,6 +149,10 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
                       className="rounded-lg bg-green-700 px-4 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
                       {busy === order._id ? 'Updating…' : action[1]}
                     </button>
+                    {order.returnStatus === 'return_requested' && (
+                      <button disabled={!!busy} onClick={() => update(order, 'return_rejected')}
+                        className="rounded-lg border border-red-200 px-4 py-2 font-semibold text-red-700">Decline return</button>
+                    )}
                     {['placed', 'accepted'].includes(order.status) && (
                       <button disabled={!!busy} onClick={() => update(order, 'cancelled')}
                         className="rounded-lg border border-red-200 px-4 py-2 font-semibold text-red-700 disabled:opacity-50">
