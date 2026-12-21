@@ -65,7 +65,7 @@ export default function BuyerHub({ favorites }) {
         <h2 className="mb-4 text-xl font-bold">Recent orders</h2>
         {rows.length ? rows.slice(0, 5).map(order => <Link key={order._id} to={'/order-tracking?id=' + order._id}
           className="flex flex-wrap items-center gap-4 border-t border-slate-100 py-4 text-sm">
-          <strong className="min-w-0 flex-1 truncate">{order.items.map(item => item.name).join(', ')}</strong>
+          <strong className="min-w-0 flex-1 truncate">{order.sample && 'Sample · '}{order.items.map(item => item.name).join(', ')}</strong>
           <span>₹{order.totalAmount}</span><span className="rounded-full bg-green-50 px-3 py-1 capitalize">{(order.returnStatus || order.status).replaceAll('_', ' ')}</span>
           <span className="font-bold text-green-700">Track →</span></Link>) : orders === false ? 'Could not load orders.' : orders ? 'Your first order will appear here.' : 'Loading orders…'}
       </section>

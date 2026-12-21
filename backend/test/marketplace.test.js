@@ -605,4 +605,31 @@ test('order and inventory lifecycle', {
     await request('GET', 'admin/listings', login.token)
     await request('GET', 'orders/mine', login.token)
   })
+  await t.test('COD samples enforce limits, bind retries and restore stock once', async () => {
+    const crop = (await request('POST', 'products', farmer, { ...product, quantityKg: 12 }, 201)).data
+    const item = { productId: crop._id, quantityKg: 3, expectedPricePerKg: 20 }
+    const body = { sample: true, attemptId: randomUUID(), items: [item], sampleNote: 'Check grain',
+      deliveryAddress: 'Test address in Ranchi' }
+    const stock = async () => (await request('GET', 'products/' + crop._id)).data.quantityKg
+    for (const bad of [{ items: [item, item] }, { sampleNote: 'x'.repeat(301) }, { paymentMethod: 'simulator' },
+      ...[0, 1.5, 11].map(quantityKg => ({ items: [{ ...item, quantityKg }] }))]) {
+      await request('POST', 'orders', buyer, { ...body, ...bad }, 422)
+    }
+    await request('POST', 'orders', farmer, body, 403)
+    await request('POST', 'orders', buyer, { ...body, attemptId: randomUUID(), items: [{ ...item, expectedPricePerKg: 19 }] }, 409)
+    assert.equal(await stock(), 12)
+    const [one, two] = await Promise.all([1, 2].map(() => request('POST', 'orders', buyer, body, 201)))
+    assert.equal(one.data._id, two.data._id)
+    assert.equal(one.data.sample, true)
+    assert.equal(one.data.totalAmount, 60)
+    assert.equal(one.data.sampleNote, body.sampleNote)
+    await request('POST', 'orders', buyer, { ...body, sampleNote: 'Different' }, 409)
+    await request('POST', 'orders', buyer, { ...body, sample: false, sampleNote: '' }, 409)
+    assert.equal(await stock(), 9)
+    const route = 'orders/' + one.data._id + '/status'
+    await request('PATCH', route, farmer, { status: 'cancelled' })
+    await request('PATCH', route, buyer, { status: 'cancelled' }, 409)
+    assert.equal(await stock(), 12)
+  })
+
 })

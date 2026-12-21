@@ -3,13 +3,16 @@ import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { orderApi, SessionContext } from '../services/apiClient'
 
-function Orders() {
+import OrderManager from '../components/OrderManager'
+
+function Orders({ samples = false }) {
   const { user } = useContext(SessionContext)
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    if (user.role === 'farmer') return
     let active = true
 
     orderApi
@@ -27,7 +30,10 @@ function Orders() {
     return () => {
       active = false
     }
-  }, [])
+  }, [user.role])
+
+  if (user.role === 'farmer') return <main className="km-container py-5"><OrderManager samples /></main>
+  const shown = samples ? orders.filter(order => order.sample) : orders
 
   const statusLabel = (status) =>
     ({
@@ -43,7 +49,7 @@ function Orders() {
     <div className="min-h-screen bg-gray-50">
       <section className="bg-green-700 text-white">
         <div className="mx-auto max-w-7xl px-6 py-12">
-          <h1 className="text-4xl font-bold">{user.role === 'admin' ? 'All Orders' : 'My Orders'}</h1>
+          <h1 className="text-4xl font-bold">{samples ? 'My samples' : user.role === 'admin' ? 'All Orders' : 'My Orders'}</h1>
           <p className="mt-2 text-green-100">
             Track and manage your Kissan Mitra orders.
           </p>
@@ -60,14 +66,14 @@ function Orders() {
               Login aur backend connection check karo.
             </p>
           </div>
-        ) : orders.length === 0 ? (
+        ) : shown.length === 0 ? (
           <div className="rounded-2xl bg-white p-12 text-center shadow-sm">
             <div className="text-7xl">📦</div>
             <h2 className="mt-6 text-3xl font-bold text-gray-900">
-              No Orders Yet
+              {samples ? 'No samples yet' : 'No Orders Yet'}
             </h2>
             <p className="mt-3 text-gray-500">
-              Your placed orders will appear here.
+              {samples ? 'Open a crop and select Request sample.' : 'Your placed orders will appear here.'}
             </p>
             <Link
               to="/marketplace"
@@ -78,7 +84,7 @@ function Orders() {
           </div>
         ) : (
           <div className="space-y-6">
-            {orders.map((order) => (
+            {shown.map((order) => (
               <article
                 key={order._id}
                 className="rounded-2xl bg-white p-6 shadow-sm"
@@ -91,7 +97,7 @@ function Orders() {
                   <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <p className="text-sm text-gray-500">Order ID</p>
+                        <p className="text-sm text-gray-500">{order.sample ? 'Sample · Cash on delivery' : 'Order ID'}</p>
                         <h2 className="text-xl font-bold text-gray-900">
                           #{order._id.slice(-6).toUpperCase()}
                         </h2>

@@ -11,6 +11,8 @@ const orderSchema = new mongoose.Schema({
   buyer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   items: { type: [orderItemSchema], validate: v => v.length > 0 },
   totalAmount: { type: Number, required: true, min: 0 },
+  sample: { type: Boolean, immutable: true },
+  sampleNote: { type: String, maxlength: 300, immutable: true },
   labRefund: { type: String, enum: ['pending', 'confirmed'] },
   razorpayTestPayment: { type: String, immutable: true },
   labTransaction: { type: String, immutable: true },

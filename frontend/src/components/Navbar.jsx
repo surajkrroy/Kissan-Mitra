@@ -16,6 +16,7 @@ export default function Navbar() {
     [farm + '?view=listings', 'My listings', 'Leaf'],
     [farm + '?view=add', 'Add crop', 'Leaf'],
     [farm + '?view=orders', 'Orders'])
+  if (user && ['farmer', 'buyer'].includes(user.role)) links.push(['/samples', 'Samples', 'Leaf'])
   links.push(['/about', 'About'])
   return <header className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
     <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">

@@ -81,6 +81,17 @@ function farmerView(order, farmerId) {
 
 router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   const { items, deliveryAddress, paymentMethod = "cod", attemptId: bodyId, scenario } = req.body || {};
+  const { sample = false, sampleNote = "" } = req.body || {};
+  if (typeof sample !== "boolean" || typeof sampleNote !== "string" ||
+      (!sample && sampleNote) || sampleNote.length > 300) {
+    return res.status(422).json({ message: "Invalid sample details." });
+  }
+  if (sample && (paymentMethod !== "cod" || !Array.isArray(items) || items.length !== 1 ||
+      !Number.isInteger(items[0]?.quantityKg) || items[0].quantityKg < 1 || items[0].quantityKg > 10 ||
+      !Number.isFinite(items[0].expectedPricePerKg) || typeof deliveryAddress !== "string" ||
+      deliveryAddress.trim().length > 500)) {
+    return res.status(422).json({ message: "Samples require one crop, 1–10 whole kg, listed price, delivery address and cash on delivery." });
+  }
   const online = paymentMethod === "razorpay-test";
   if (online && !razorpay.enabled()) return res.status(403).json({ message: "Razorpay test checkout disabled." });
   if (online && typeof deliveryAddress === "string" && deliveryAddress.trim().length > 500) {
@@ -124,7 +135,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   }
   const receiptId = req.user.id + ":" + attemptId;
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod])]))
+    .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod]), ...(sample ? ["sample", sampleNote.trim()] : [])]))
     .digest("hex");
   // Bind the key before contacting a separate service, even if MongoDB later aborts.
   try {
@@ -181,6 +192,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
       }
       const documents = Array.from(groups.values(), items => ({
         buyer: req.user.id,
+        ...(sample && { sample: true, sampleNote: sampleNote.trim() }),
         ...((simulation || online) && { testPaymentId: attemptId }),
         ...(online && { razorpayTestPayment: paid.id }),
         items,

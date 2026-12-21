@@ -171,7 +171,8 @@ function TrackingDetails({ id }) {
             {!complete(order.status) && <p className="mt-6 text-sm text-gray-500">Updates every 15 seconds.</p>}
           </section>
           <section className="min-w-0 rounded-2xl bg-white p-6 shadow-sm [overflow-wrap:anywhere]">
-            <h2 className="text-xl font-bold">Order summary</h2>
+            <h2 className="text-xl font-bold">{order.sample ? 'Sample summary' : 'Order summary'}</h2>
+            {order.sample && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm">Sample · Cash on delivery{order.sampleNote && <span className="block">Note · {order.sampleNote}</span>}</p>}
             {order.items.map((item, i) => (
               <div key={i} className="flex justify-between gap-4 border-b border-gray-100 py-4">
                 <div>

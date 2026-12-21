@@ -220,6 +220,8 @@ function ProductView({ id }) {
             {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
             <button className="km-button w-full disabled:opacity-50" onClick={() => addToCart(false)} disabled={!valid}><Icon name="Cart" />Add to Cart</button>
             <button className="km-button km-outline mt-3 w-full disabled:opacity-50" onClick={() => addToCart(true)} disabled={!valid}>Buy Now</button>
+            {stock >= 1 && <Link className="km-button mt-3 w-full bg-green-50 text-green-900 hover:bg-green-100"
+              to={'/request-sample?product=' + id}><Icon name="Leaf" />Request sample</Link>}
           </> : <p>Only buyers can place an order.</p>}
           <Link className="mt-5 flex items-center gap-2 text-sm font-semibold text-green-700" to="/mandi-prices"><Icon name="Mandi Prices" />Check mandi prices →</Link>
         </aside>

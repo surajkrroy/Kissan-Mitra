@@ -4,6 +4,7 @@ import { useContext, useEffect, useState } from 'react'
 import { authApi, clearSession, SessionContext } from './services/apiClient'
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
+import SampleRequest from './pages/SampleRequest'
 import BuyerHub from './pages/BuyerHub'
 import Home from './pages/Home'
 import Marketplace from './pages/Marketplace'
@@ -49,6 +50,8 @@ function NotFound() {
 
 const permissions = {
   '/buyer/dashboard': ['buyer'],
+  '/request-sample': ['buyer'],
+  '/samples': ['buyer', 'farmer'],
   '/favorites': ['buyer'],
   '/checkout': ['buyer'],
   '/orders': ['buyer', 'admin'],
@@ -172,6 +175,8 @@ function App() {
           <Route path="/farmer/dashboard" element={<Protected path="/farmer/dashboard"><FarmerDashboard /></Protected>} />
           <Route path="*" element={<NotFound />} />
                   <Route path="/buyer/dashboard" element={<Protected path="/buyer/dashboard"><Navbar /><BuyerHub /></Protected>} />
+          <Route path="/request-sample" element={<Protected path="/request-sample"><Navbar /><SampleRequest /></Protected>} />
+          <Route path="/samples" element={<Protected path="/samples"><Navbar /><Orders samples /></Protected>} />
           <Route path="/favorites" element={<Protected path="/favorites"><Navbar /><BuyerHub favorites /></Protected>} />
         </Routes>
         </div>

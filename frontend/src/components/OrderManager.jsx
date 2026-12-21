@@ -13,7 +13,7 @@ const nextAction = {
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 
-export default function OrderManager({ onStockChange, admin = false, onUpdate }) {
+export default function OrderManager({ onStockChange, admin = false, onUpdate, samples = false }) {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -26,11 +26,11 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
   useEffect(() => {
     let active = true
     orderApi.mine()
-      .then(({ data }) => { if (active) setOrders(data) })
+      .then(({ data }) => { if (active) setOrders(samples ? data.filter(row => row.sample) : data) })
       .catch(err => { if (active) setError(err.message || 'Orders load nahi ho paaye.') })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [reload])
+  }, [reload, samples])
 
   function refresh() {
     setLoading(true)
@@ -83,7 +83,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
   return (
     <section className="mt-6" aria-label={admin ? "Marketplace orders" : "Farm orders"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">Customer orders</h2>
+        <h2 className="text-xl font-bold">{samples ? 'Sample requests' : 'Customer orders'}</h2>
         <button onClick={refresh} disabled={loading || !!busy}
           className="rounded-lg border border-green-700 px-4 py-2 text-sm font-semibold text-green-800 disabled:opacity-50">
           Refresh
@@ -112,7 +112,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
           return (
             <article key={order._id} className="mb-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm [overflow-wrap:anywhere]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold">Order #{order._id.slice(-6)}</h3>
+                <h3 className="font-bold">{order.sample ? 'Sample' : 'Order'} #{order._id.slice(-6)}</h3>
                 <span className={'rounded-full px-3 py-1 text-sm font-semibold capitalize ' +
                   (order.status === 'cancelled' ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-800')}>
                   {(order.returnStatus || order.status).replaceAll('_', ' ')}
@@ -129,6 +129,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
                   </li>
                 ))}
               </ul>
+              {order.sample && <p className="mb-3 rounded-xl bg-green-50 p-3 text-sm">Sample · Cash on delivery{order.sampleNote && <span className="block">Buyer note · {order.sampleNote}</span>}</p>}
               {order.testPaymentId && (
                 <p className="mt-3 text-sm font-semibold text-amber-800">
                   {order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment : order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
@@ -147,7 +148,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button disabled={!!busy} onClick={() => update(order, action[0])}
                       className="rounded-lg bg-green-700 px-4 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
-                      {busy === order._id ? 'Updating…' : action[1]}
+                      {busy === order._id ? 'Updating…' : order.sample && order.status === 'placed' ? 'Accept sample' : action[1]}
                     </button>
                     {order.returnStatus === 'return_requested' && (
                       <button disabled={!!busy} onClick={() => update(order, 'return_rejected')}
@@ -156,7 +157,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate })
                     {['placed', 'accepted'].includes(order.status) && (
                       <button disabled={!!busy} onClick={() => update(order, 'cancelled')}
                         className="rounded-lg border border-red-200 px-4 py-2 font-semibold text-red-700 disabled:opacity-50">
-                        Cancel order
+                        {order.sample && order.status === 'placed' ? 'Decline sample' : 'Cancel order'}
                       </button>
                     )}
                   </div>
