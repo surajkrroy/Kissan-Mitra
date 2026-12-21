@@ -32,6 +32,7 @@ export default function Home() {
           </form>
           <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-semibold text-green-900">
             <Link to="/marketplace" className="km-button">Browse crops →</Link>
+            <Link to="/marketplace#nearby" className="km-button km-outline bg-white/80"><Icon name="Location" />Nearby crops</Link>
             {(!user || user.role === 'farmer') && <Link to={user ? '/farmer/dashboard' : '/register?role=farmer'} className="km-button km-outline bg-white/80">Sell Your Crops</Link>}
           </div>
         </div>

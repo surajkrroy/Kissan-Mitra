@@ -262,3 +262,13 @@ This is a local demo. Use an isolated UPI Lab ledger and avoid manual refunds du
 - Public hosting, production database connectivity, HTTPS and a post-deployment smoke test remain unverified.
 
 The assignments directory contains separate coursework. Launch instructions above apply to the main frontend and backend.
+
+### Nearby crops and farmer reports
+
+See the [SRS review and acceptance gaps](docs/SRS-review.md).
+
+On My listings, use No area to find crops that need an area. While at the farm, edit the listing, select Use farm location and save. Review the locality first. Changing it clears the area. Use Remove area and save to opt out. Older listings continue working without a data migration.
+
+In Marketplace, choose the distance range and select Use my location. Allow browser access on localhost or HTTPS. The radius applies to approximate straight-line distance and does not promise delivery. The server applies range and catalogue filters before pagination. A blocked location request still allows ordinary text search. Clear location or reload to forget the search center.
+
+On the farmer dashboard, select the sales report period and use Export CSV. Order demand uses placement dates. Delivered sales use delivery dates. The comparison covers the immediately preceding period of equal length using India calendar dates. Names are grouped ignoring case. Test payments are excluded. My listings includes an adjustable low-stock filter, initially 10 kg.

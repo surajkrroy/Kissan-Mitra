@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 
+export const AreaContext = createContext(null)
 export const SessionContext = createContext({ user: null })
 
 export function clearSession({ explicit = false } = {}) {
@@ -41,8 +42,12 @@ export const authApi = {
 }
 
 export const productApi = {
-  list: (params = {}) =>
-    apiRequest(`/products?${new URLSearchParams(params)}`),
+  list: (params = {}, signal) =>
+    apiRequest(`/products?${new URLSearchParams(params)}`, { signal }),
+
+  nearby: (params, area, signal) => apiRequest(`/products/nearby?${new URLSearchParams(params)}`, {
+    method: 'POST', body: JSON.stringify(area), signal,
+  }),
 
   mine: (params = {}) =>
     apiRequest(`/products/mine?${new URLSearchParams(params)}`),

@@ -1,7 +1,7 @@
 import { claimGuestCart } from './services/cart'
 
 import { useContext, useEffect, useState } from 'react'
-import { authApi, clearSession, SessionContext } from './services/apiClient'
+import { AreaContext, authApi, clearSession, SessionContext } from './services/apiClient'
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
 import { InboxContext, useInbox } from './services/inbox'
 import Notifications from './pages/Notifications'
@@ -98,9 +98,12 @@ function GuestOnly({ children }) {
   return <Navigate replace to={to} />
 }
 
-function Inbox({ user, children }) {
+function AccountScope({ user, children }) {
   const inbox = useInbox(user?.id)
-  return <InboxContext.Provider value={inbox}>{children}</InboxContext.Provider>
+  const area = useState(null)
+  return <InboxContext.Provider value={inbox}>
+    <AreaContext.Provider value={area}>{children}</AreaContext.Provider>
+  </InboxContext.Provider>
 }
 
 function App() {
@@ -175,7 +178,7 @@ function App() {
   return (
     <SessionContext.Provider value={{ ...session, signIn, refreshProfile }}>
       <BrowserRouter>
-        <Inbox key={session.user?.id || 'guest'} user={session.user}>
+        <AccountScope key={session.user?.id || 'guest'} user={session.user}>
         <div className={session.user ? 'km-signed' : ''}>
         <Routes key={session.user?.id || 'guest'}>
           <Route path="/" element={<><Navbar /><Home /></>} />
@@ -201,7 +204,7 @@ function App() {
           <Route path="/favorites" element={<Protected path="/favorites"><Navbar /><BuyerHub favorites /></Protected>} />
         </Routes>
         </div>
-        </Inbox>
+        </AccountScope>
       </BrowserRouter>
     </SessionContext.Provider>
   )

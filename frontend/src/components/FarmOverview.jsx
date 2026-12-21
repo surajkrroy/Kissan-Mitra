@@ -1,3 +1,4 @@
+import FarmReport from './FarmReport'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { orderApi } from '../services/apiClient'
@@ -46,6 +47,7 @@ export default function FarmOverview({ products, name }) {
       </Link>)}
     </div>
     <p className="mt-2 text-xs text-slate-600">Delivered value excludes test payments and returns under review, approved or completed. It does not confirm a payout.</p>
+    {orders && <FarmReport orders={orders} />}
     <div className="mt-5 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
       <section className={panel}>
         <div className="mb-3 flex items-center justify-between">

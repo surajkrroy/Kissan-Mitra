@@ -72,8 +72,16 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
   }
 
   const open = orders.filter(order => nextAction[order.returnStatus || order.status])
-  const filtered = view === 'Open' ? open : view === 'Closed'
-    ? orders.filter(order => !nextAction[order.returnStatus || order.status]) : orders
+  const groups = {
+    All: orders,
+    Open: open,
+    'To accept': orders.filter(order => order.status === 'placed'),
+    'To ship': orders.filter(order => ['accepted', 'packed'].includes(order.status)),
+    Shipped: orders.filter(order => order.status === 'shipped'),
+    Returns: orders.filter(order => order.returnStatus),
+    Closed: orders.filter(order => !nextAction[order.returnStatus || order.status]),
+  }
+  const filtered = groups[view]
 
   const query = search.trim().toLowerCase()
   const visible = !query ? filtered : filtered.filter(order =>
@@ -83,7 +91,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
   return (
     <section className="mt-6" aria-label={admin ? "Marketplace orders" : "Farm orders"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">{samples ? 'Sample requests' : 'Customer orders'}</h2>
+        <h2 className="text-2xl font-bold text-green-950">{samples ? 'Sample requests' : 'Customer orders'}</h2>
         <button onClick={refresh} disabled={loading || !!busy}
           className="rounded-lg border border-green-700 px-4 py-2 text-sm font-semibold text-green-800 disabled:opacity-50">
           Refresh
@@ -93,10 +101,10 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
           maxLength={80} value={search} onChange={event => setSearch(event.target.value)}
           className="mt-4 w-full rounded-lg border border-gray-300 bg-white px-4 py-2" />
       <div className="my-4 flex flex-wrap gap-2">
-        {['All', 'Open', 'Closed'].map((name, i) => (
+        {Object.keys(groups).map(name => (
           <button key={name} aria-pressed={view === name} onClick={() => setView(name)}
             className="rounded-full border border-gray-200 bg-white px-3 py-2 text-sm font-medium aria-pressed:border-green-800 aria-pressed:bg-green-800 aria-pressed:text-white">
-            {name} {[orders.length, open.length, orders.length - open.length][i]}
+            {name} {groups[name].length}
           </button>
         ))}
       </div>

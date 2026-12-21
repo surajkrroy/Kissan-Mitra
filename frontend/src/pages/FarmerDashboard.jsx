@@ -1,3 +1,4 @@
+import AreaPicker from '../components/AreaPicker'
 import { categories } from '../services/categories'
 import { useContext, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -14,6 +15,7 @@ const initialForm = {
   pricePerKg: '',
   quantityKg: '',
   location: '',
+  farmArea: null,
   harvestDate: '',
   imageUrl: '',
 }
@@ -43,6 +45,7 @@ function FarmWorkspace() {
   const [params, setParams] = useSearchParams()
   const view = params.get('view') || 'overview'
   const [query, setQuery] = useState('')
+  const [threshold, setThreshold] = useState('10')
   const [status, setStatus] = useState('all')
   const [form, setForm] = useState(initialForm)
   const [products, setProducts] = useState([])
@@ -81,6 +84,7 @@ function FarmWorkspace() {
     setForm((current) => ({
       ...current,
       [event.target.name]: event.target.value,
+      ...(event.target.name === 'location' && { farmArea: null }),
     }))
   }
 
@@ -97,6 +101,7 @@ function FarmWorkspace() {
       pricePerKg: String(product.pricePerKg ?? ''),
       quantityKg: String(product.quantityKg ?? ''),
       location: product.location || '',
+      farmArea: product.farmArea || null,
       harvestDate: product.harvestDate
         ? String(product.harvestDate).slice(0, 10)
         : '',
@@ -226,7 +231,12 @@ function FarmWorkspace() {
     }
   }
 
-  const rows = products.filter(row => (status === 'all' || row.status === status) &&
+  const matches = (row, value) => {
+    if (value === 'low stock') return row.status === 'active' && row.quantityKg > 0 && row.quantityKg <= Number(threshold)
+    if (value === 'no area') return !row.farmArea
+    return value === 'all' || row.status === value
+  }
+  const rows = products.filter(row => matches(row, status) &&
     [row.name, row.category, row.location].some(value => value?.toLowerCase().includes(query.trim().toLowerCase())))
   const showForm = view === 'add' || (view === 'edit' && editingId)
   const preview = { ...form, imageUrl: /^https:\/\//i.test(form.imageUrl) ? form.imageUrl : '' }
@@ -317,6 +327,12 @@ function FarmWorkspace() {
             />
           </label>
 
+          <div className="rounded-xl bg-green-50/60 p-4 sm:col-span-2">
+            <h3 className="mb-1 font-semibold">Nearby discovery</h3>
+            <AreaPicker key={form.location} farm disabled={saving} point={form.farmArea}
+              onChange={farmArea => setForm(current => ({ ...current, farmArea }))} />
+            <p className="mt-2 text-xs text-slate-600">Changing the city clears the attached area.</p>
+          </div>
           <label className="text-sm font-medium sm:col-span-2">
             Description
             <textarea
@@ -376,14 +392,19 @@ function FarmWorkspace() {
               <Link to="?view=add" className="km-button">＋ Add new crop</Link>
             </div>
             <div className="my-5 flex flex-wrap items-center gap-2">
-              {['all', 'active', 'hidden', 'sold_out'].map(key =>
+              {['all', 'active', 'low stock', 'sold_out', 'hidden', 'no area'].map(key =>
                 <button key={key} aria-pressed={status === key} onClick={() => setStatus(key)}
                   className="rounded-xl bg-white px-4 py-3 text-sm font-semibold capitalize aria-pressed:bg-green-800 aria-pressed:text-white">
-                  {key.replace('_',' ')} ({key === 'all' ? products.length : products.filter(row => row.status === key).length})
+                  {key.replace('_',' ')} ({products.filter(row => matches(row, key)).length})
                 </button>)}
               <input className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-sm sm:ml-auto" type="search"
                 aria-label="Search listings" placeholder="Crop, category or location" value={query} onChange={e => setQuery(e.target.value)} />
             </div>
+            {status === 'low stock' && <label className="mb-5 flex flex-wrap items-center gap-3 text-sm font-semibold">
+              Show active listings at or below (kg)
+              <input type="number" min="0" step="0.01" value={threshold} onChange={e => setThreshold(e.target.value)}
+                className="w-28 rounded-lg border border-slate-200 bg-white p-2" />
+            </label>}
             {loading ? <p>Loading listings…</p> : !rows.length ? <p>No matching crops.</p> :
               <div className="grid gap-3">
                 {rows.map(product => <article key={product._id} className="flex min-w-0 flex-wrap items-center gap-4 rounded-2xl border border-green-900/10 bg-white p-4">
@@ -392,7 +413,7 @@ function FarmWorkspace() {
                     <h3 className="font-bold wrap-anywhere">{product.name}</h3>
                     <p className="text-sm text-slate-600 wrap-anywhere">{product.category} · {product.location}</p>
                     <p className="mt-1 text-sm font-semibold text-green-700">₹{product.pricePerKg}/kg · {product.quantityKg} kg</p>
-                    <p className="text-xs capitalize">{product.status.replace('_',' ')}</p>
+                    <p className="text-xs capitalize">{product.status.replace('_',' ')} · {product.farmArea ? 'Nearby enabled' : 'No farm area'}</p>
                     {product.harvestDate && <p className="text-xs">Harvest · {String(product.harvestDate).slice(0,10)}</p>}
                     {product.description && <p className="mt-1 line-clamp-2 text-sm wrap-anywhere">{product.description}</p>}
                   </div>

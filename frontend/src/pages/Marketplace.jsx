@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import AreaPicker from '../components/AreaPicker'
+import { useContext, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import CropCard from '../components/CropCard'
 import Icon from '../components/Icon'
-import { productApi } from '../services/apiClient'
+import { AreaContext, productApi } from '../services/apiClient'
 import { categories } from '../services/categories'
 
 const fields = [['minPrice', 'Min ₹/kg'], ['maxPrice', 'Max ₹/kg'], ['minStock', 'Minimum stock (kg)']]
@@ -10,6 +11,12 @@ const input = 'mt-2 block min-w-0 w-full rounded-xl border border-slate-200 bg-w
 
 export default function Marketplace() {
   const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (window.location.hash === '#nearby') document.getElementById('nearby')?.scrollIntoView()
+  }, [])
+  const [area, setArea] = useContext(AreaContext)
+  const [radius, setRadius] = useState(area?.radiusKm || 10)
+  const [reset, setReset] = useState(0)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -19,7 +26,15 @@ export default function Marketplace() {
   const get = key => params.get(key) || ''
   const query = new URLSearchParams({ page, sort: get('sort'), q: get('q').trim(), location: get('location').trim(), category })
   for (const [key] of fields) if (get(key)) query.set(key, get(key))
-  const request = query.toString()
+  const filters = query.toString()
+  const request = filters + JSON.stringify(area)
+  function setNearby(center, radiusKm) {
+    setArea(center ? { center, radiusKm } : null)
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    if (['nearest', 'newest'].includes(next.get('sort')) && !center) next.delete('sort')
+    setParams(next, { replace: true })
+  }
   function change(key, value) {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
@@ -29,10 +44,12 @@ export default function Marketplace() {
   }
 
   useEffect(() => {
+    const controller = new AbortController()
     let active = true
     const timer = setTimeout(async () => {
       try {
-        const response = await productApi.list(new URLSearchParams(request))
+        const response = area ? await productApi.nearby(filters, area, controller.signal)
+          : await productApi.list(filters, controller.signal)
         if (!active) return
         if (!Array.isArray(response?.data) || !Number.isInteger(response?.pagination?.pages)) {
           throw new Error('Unable to load listings.')
@@ -43,19 +60,24 @@ export default function Marketplace() {
         if (active) setError({ request, message: err.message || 'Could not load listings.' })
       }
     }, 240)
-    return () => { active = false; clearTimeout(timer) }
-  }, [request, attempt])
+    return () => { active = false; controller.abort(); clearTimeout(timer) }
+  }, [request, attempt, area, filters])
 
   const current = result?.request === request ? result : null
   const issue = error?.request === request ? error.message : ''
-  const clear = () => setParams(list ? { view: 'list' } : {})
+  function clear() {
+    setArea(null)
+    setReset(value => value + 1)
+    setRadius(10)
+    setParams(list ? { view: 'list' } : {}, { replace: true })
+  }
   return <main className="min-h-screen bg-[#f5f9f7] text-green-950">
     <div className="km-container py-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Fresh produce marketplace</h1>
         <Link to="/mandi-prices" className="flex items-center gap-2 text-sm font-semibold text-green-700"><Icon name="Mandi Prices" />Compare mandi prices →</Link>
       </div>
-      <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_245px]">
+      <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_245px] xl:grid-rows-[max-content_1fr]">
         <div className="min-w-0">
           <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
             {[['q','Search crops','Search rice, wheat, tomato…'],['location','Farm location','Village or city']].map(([key,label,placeholder]) =>
@@ -75,6 +97,18 @@ export default function Marketplace() {
         </div>
         <aside className="rounded-2xl border border-green-900/10 bg-white p-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <div className="flex justify-between gap-2"><h2 className="font-bold">Filters</h2><button onClick={clear} className="text-sm font-semibold text-green-700">Clear all</button></div>
+          <div id="nearby" className="mt-4 scroll-mt-40 rounded-xl border border-green-900/10 bg-green-50/60 p-3">
+            <label className="mb-3 block text-sm font-semibold">Distance range
+              <select className={input} value={radius} onChange={e => {
+                const km = Number(e.target.value)
+                setRadius(km)
+                if (area) setNearby(area.center, km)
+              }}>
+                {[5, 10, 20, 25, 50, 100, 200].map(km => <option key={km} value={km}>Within {km} km</option>)}
+              </select>
+            </label>
+            <AreaPicker key={reset} point={area?.center} onChange={point => setNearby(point, radius)} />
+          </div>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-2">
             {fields.map(([key,label]) => <label key={key} className={'text-xs font-semibold text-slate-600 ' + (key === 'minStock' ? 'col-span-2 sm:col-span-1 xl:col-span-2' : '')}>{label}
               <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="Any" value={get(key)}
@@ -82,7 +116,8 @@ export default function Marketplace() {
           </div>
           <label className="mt-4 block text-xs font-semibold text-slate-600">Sort by
             <select value={get('sort')} onChange={e => change('sort', e.target.value)} className={input}>
-              <option value="">Newest first</option><option value="stock">Most stock</option>
+              {area && <option value="">Nearest first</option>}
+              <option value={area ? 'newest' : ''}>Newest first</option><option value="stock">Most stock</option>
               <option value="price-low">Price · low to high</option><option value="price-high">Price · high to low</option>
             </select>
           </label>
@@ -90,7 +125,7 @@ export default function Marketplace() {
         </aside>
         <section className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 aria-live="polite" className="text-sm font-semibold text-slate-600">{issue ? 'Check listings' : current ? current.pagination.total + ' listings' : 'Finding crops…'}</h2>
+            <h2 aria-live="polite" className="text-sm font-semibold text-slate-600">{issue ? 'Check listings' : current ? current.pagination.total + (current.pagination.total === 1 ? ' listing' : ' listings') + (area ? ' within ' + area.radiusKm + ' km' : '') : 'Finding crops…'}</h2>
             <div className="flex gap-1">{['Grid','List'].map(mode =>
               <button key={mode} aria-pressed={list === (mode === 'List')} onClick={() => change('view', mode === 'Grid' ? '' : 'list')}
                 className="rounded-lg bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">{mode}</button>)}</div>
@@ -105,7 +140,7 @@ export default function Marketplace() {
                 Page {page} of {current.pagination.pages}
                 <button disabled={page >= current.pagination.pages} onClick={() => change('page', page + 1)} className="km-button disabled:opacity-50">Next</button>
               </div>}
-            </> : <div className="rounded-xl bg-white p-8 text-center">No matching crops. <button className="underline" onClick={clear}>Reset filters</button></div>)}
+            </> : <div className="rounded-xl bg-white p-8 text-center">{area ? 'No matching crops with a farm area in this range. Try a wider range or clear location.' : 'No matching crops.'} <button className="underline" onClick={clear}>Reset filters</button></div>)}
         </section>
       </div>
     </div>

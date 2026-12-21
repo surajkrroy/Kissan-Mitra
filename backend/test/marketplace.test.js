@@ -194,6 +194,49 @@ test('order and inventory lifecycle', {
   const product = { name: 'Rice', pricePerKg: 20, quantityKg: 5, category: 'Grains', location: 'Ranchi' }
   const id = (await request('POST', 'products', farmer, product, 201)).data._id
   const path = 'products/' + id
+  await t.test('optional nearby filter respects stock, visibility, location privacy and pagination', async () => {
+    const center = { lat: 0, lng: 0 }
+    const url = 'products/nearby?q=RadiusCrop&category=Grains&location=Ranchi'
+    const nearby = (radiusKm, params = '') => request('POST', url + params, null, { center, radiusKm })
+    const create = async (i, lng) => (await request('POST', 'products', farmer, {
+      ...product, name: 'RadiusCrop ' + i, pricePerKg: 30 - i, farmArea: { lat: 0, lng },
+    }, 201)).data
+    const first = await create(1, 0.012345)
+    const second = await create(2, 0.04)
+    const third = await create(3, 0.1)
+    const productPath = 'products/' + first._id
+    try {
+      assert.deepEqual(first.farmArea, { lat: 0, lng: 0.01 })
+      assert.equal((await request('GET', productPath)).data.farmArea, undefined)
+      assert.equal((await request('GET', 'products?q=RadiusCrop')).data[0].farmArea, undefined)
+      assert.equal((await request('GET', 'products/mine', farmer)).data.some(p => p.farmArea), true)
+      const page = await nearby(5, '&limit=1')
+      assert.equal(page.pagination.total, 2)
+      assert.equal(page.pagination.pages, 2)
+      assert.equal(page.data[0]._id, first._id)
+      assert.equal(page.data[0].distanceKm, 1)
+      assert.equal(page.data[0].farmArea, undefined)
+      assert.equal(page.data[0].farmer.name, 'farmer')
+      assert.equal((await nearby(5, '&limit=1&page=2')).data[0]._id, second._id)
+      assert.equal((await nearby(15, '&sort=price-low')).data[0]._id, third._id)
+      assert.equal((await nearby(5, '&maxPrice=28')).pagination.total, 1)
+      assert.equal((await nearby(5, '&minStock=8')).pagination.total, 0)
+      assert.equal((await nearby(1)).pagination.total, 0)
+      for (const body of [{ center, radiusKm: 201 }, { center, radiusKm: 0 },
+        { center: { lat: 91, lng: 0 }, radiusKm: 10 }, { radiusKm: 5 }]) {
+        await request('POST', url, null, body, 422)
+      }
+      await request('PATCH', productPath, farmer, { farmArea: { lat: 0, lng: '0' } }, 422)
+      await request('PATCH', productPath, buyer, { farmArea: center }, 403)
+      await request('PATCH', productPath, farmer, { status: 'hidden' })
+      assert.equal((await nearby(5)).pagination.total, 1)
+      await request('PATCH', productPath, farmer, { status: 'active', farmArea: null })
+      assert.equal((await nearby(5)).pagination.total, 1)
+      assert.equal((await request('GET', 'products?q=RadiusCrop')).pagination.total, 3)
+    } finally {
+      await mongoose.model('Product').deleteMany({ _id: { $in: [first._id, second._id, third._id] } })
+    }
+  })
   await t.test('catalogue sorts all matching listings before pagination', async t => {
     const collection = mongoose.model('Product').collection
     const rows = [[20, 8], [10, 2], [30, 4], [1, 100]].map(([pricePerKg, quantityKg], i) => ({

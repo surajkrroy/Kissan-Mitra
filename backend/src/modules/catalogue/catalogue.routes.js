@@ -3,6 +3,7 @@ const router = require("express").Router();
 const mongoose = require("mongoose");
 const { authenticate, allowRoles } = require("../../middleware/auth");
 const asyncHandler = require("../../utils/asyncHandler");
+const { area, nearbyPipeline } = require("./nearby");
 const Product = require("./product.model");
 const Order = require("../orders/order.model");
 
@@ -18,11 +19,13 @@ const editableFields = [
   "pricePerKg",
   "quantityKg",
   "location",
+  "farmArea",
   "harvestDate",
   "imageUrl",
 ];
 
 function validateProductInput(body, partial = false) {
+  if (body.farmArea != null && !area(body.farmArea)) return "Invalid farm area";
   const stringLimits = {
     name: 100,
     description: 2000,
@@ -92,9 +95,7 @@ function validateProductInput(body, partial = false) {
 }
 
 // Public marketplace: active products with available stock.
-router.get(
-  "/",
-  asyncHandler(async (req, res) => {
+const marketplace = asyncHandler(async (req, res) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(
       50,
@@ -154,8 +155,22 @@ router.get(
     if (req.query.sort === "stock") sort.quantityKg = -1;
     if (req.query.sort === "price-low") sort.pricePerKg = 1;
     if (req.query.sort === "price-high") sort.pricePerKg = -1;
+    if (req.method === "POST") {
+      res.set("Cache-Control", "private, no-store");
+      const center = area(req.body?.center);
+      const radius = req.body?.radiusKm;
+      if (!center || !Number.isInteger(radius) || radius < 1 || radius > 200 ||
+          !Number.isSafeInteger((page - 1) * limit)) {
+        return res.status(422).json({ message: "Choose a valid location and range from 1 to 200 km." });
+      }
+      if (!req.query.sort || req.query.sort === "nearest") sort.distanceKm = 1;
+      const [result] = await Product.aggregate(nearbyPipeline(filter, center, radius, sort, page, limit));
+      const total = result.counts[0]?.total || 0;
+      const items = await Product.populate(result.items, { path: "farmer", select: "name address" });
+      return res.json({ success: true, data: items, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    }
     const [items, total] = await Promise.all([
-      Product.find(filter)
+      Product.find(filter).select("-farmArea")
         .populate("farmer", "name address")
         .sort({ ...sort, createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
@@ -174,8 +189,9 @@ router.get(
         pages: Math.ceil(total / limit),
       },
     });
-  })
-);
+  });
+router.get("/", marketplace);
+router.post("/nearby", marketplace);
 
 // Farmer's own products, including hidden and sold-out listings.
 router.get(
@@ -227,7 +243,7 @@ router.get(
     const item = await Product.findOne({
       _id: req.params.id,
       status: "active",
-    }).populate("farmer", "name address");
+    }).select("-farmArea").populate("farmer", "name address");
 
     if (!item) {
       return res.status(404).json({
@@ -260,6 +276,7 @@ router.post(
       pricePerKg: Number(req.body.pricePerKg),
       quantityKg: Number(req.body.quantityKg),
       location: req.body.location.trim(),
+      farmArea: area(req.body.farmArea) || undefined,
       harvestDate: req.body.harvestDate || undefined,
       imageUrl: req.body.imageUrl || "",
     });
@@ -339,6 +356,8 @@ router.patch(
       });
     }
 
+    if (Object.hasOwn(req.body, "location") && req.body.location.trim() !== product.location &&
+        !Object.hasOwn(req.body, "farmArea")) product.farmArea = undefined;
     for (const field of editableFields) {
       if (!Object.hasOwn(req.body, field)) continue;
 
@@ -354,7 +373,7 @@ router.patch(
         value = undefined;
       }
 
-      product[field] = value;
+      product[field] = field === "farmArea" ? area(value) || undefined : value;
     }
 
     if (Object.hasOwn(req.body, "status")) {

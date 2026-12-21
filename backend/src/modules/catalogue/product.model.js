@@ -7,6 +7,13 @@ const productSchema = new mongoose.Schema({
   pricePerKg: { type: Number, required: true, min: 0.01 },
   quantityKg: { type: Number, required: true, min: 0 },
   location: { type: String, required: true, trim: true, maxlength: 160 },
+  farmArea: {
+    type: new mongoose.Schema({
+      lat: { type: Number, required: true, min: -90, max: 90 },
+      lng: { type: Number, required: true, min: -180, max: 180 },
+    }, { _id: false }),
+    default: undefined,
+  },
   harvestDate: { type: Date },
   imageUrl: { type: String, trim: true, maxlength: 1000, default: "" },
   status: { type: String, enum: ["active", "sold_out", "hidden"], default: "active", index: true },
