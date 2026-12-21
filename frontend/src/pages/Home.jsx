@@ -54,12 +54,11 @@ export default function Home() {
               <div key={icon} className="text-sm font-semibold"><span className="mx-auto mb-2 grid size-11 place-items-center rounded-full bg-green-100 text-green-800"><Icon name={icon} /></span>{label}</div>)}
           </div>
         </section>
-        <p className="mt-4 text-xs text-slate-600">Illustrative photos appear where a farmer photo is unavailable.</p>
       </div>
     </main>
     <footer className="bg-green-950 text-white">
       <div className="km-container flex flex-wrap items-center justify-between gap-5 py-9">
-        <p className="font-bold">Kissan Mitra <span className="ml-2 text-sm font-normal text-green-100">© 2026 · Academic project</span></p>
+        <p className="font-bold">Kissan Mitra <span className="ml-2 text-sm font-normal text-green-100">Farmers directly to buyers</span></p>
         <div className="flex flex-wrap gap-5 text-sm">
           {(!user || user.role === 'farmer') && <Link to={user ? '/farmer/dashboard' : '/register?role=farmer'}>Sell Your Crops</Link>}
           <Link to="/about">About</Link>

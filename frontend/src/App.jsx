@@ -49,6 +49,7 @@ function NotFound() {
 }
 
 const permissions = {
+  '/buyer/analytics': ['buyer'],
   '/buyer/dashboard': ['buyer'],
   '/request-sample': ['buyer'],
   '/samples': ['buyer', 'farmer'],
@@ -174,7 +175,8 @@ function App() {
           <Route path="/admin/dashboard" element={<Protected path="/admin/dashboard"><Navbar /><AdminDashboard /></Protected>} />
           <Route path="/farmer/dashboard" element={<Protected path="/farmer/dashboard"><FarmerDashboard /></Protected>} />
           <Route path="*" element={<NotFound />} />
-                  <Route path="/buyer/dashboard" element={<Protected path="/buyer/dashboard"><Navbar /><BuyerHub /></Protected>} />
+          <Route path="/buyer/analytics" element={<Protected path="/buyer/analytics"><Navbar /><BuyerHub analytics /></Protected>} />
+          <Route path="/buyer/dashboard" element={<Protected path="/buyer/dashboard"><Navbar /><BuyerHub /></Protected>} />
           <Route path="/request-sample" element={<Protected path="/request-sample"><Navbar /><SampleRequest /></Protected>} />
           <Route path="/samples" element={<Protected path="/samples"><Navbar /><Orders samples /></Protected>} />
           <Route path="/favorites" element={<Protected path="/favorites"><Navbar /><BuyerHub favorites /></Protected>} />

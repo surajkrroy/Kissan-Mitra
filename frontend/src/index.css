@@ -76,3 +76,20 @@
     .km-side::after { content: 'Kissan Mitra'; margin-top: auto; padding: 1rem; font-weight: bold; }
   }
 }
+
+@layer components {
+  .km-panel { @apply min-w-0 rounded-2xl border border-green-950/10 bg-white p-5 shadow-xs sm:p-6; }
+  .km-no-photo {
+    @apply flex flex-col items-center justify-center gap-1 text-xs font-medium text-green-800;
+    background: radial-gradient(ellipse at 50% 25%, #f9fbef, #dfede5);
+    container-type: inline-size;
+  }
+  @container (width < 75px) { .km-no-photo span { display: none; } }
+  .km-buyer {
+    background: linear-gradient(90deg,#073a30 15%,#073a30eb 45%,#073a3000 95%),
+      url('/fields.svg') right 59% / max(55%, 400px) auto no-repeat #073a30;
+  }
+  @media (max-width: 640px) {
+    .km-buyer { background-image: linear-gradient(90deg,#073a30 5%,#073a30ce 65%,#073a3060),url('/fields.svg'); }
+  }
+}

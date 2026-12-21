@@ -3,16 +3,17 @@ import { SessionContext } from '../services/apiClient'
 import { savedIds, toggleSaved } from '../services/favorites'
 import Icon from './Icon'
 import { Link, useLocation } from 'react-router-dom'
-import { categories } from '../services/categories'
 
 export function CropImage({ product, className }) {
-  const specific = product.name?.toLowerCase().match(/\b(rice|potato|tomato)\b/)?.[1]
-  const category = categories.includes(product.category) ? product.category.toLowerCase() : 'other'
-  const fallback = '/crops/' + (specific || category) + '.webp'
-  return <img className={className} alt="" src={product.imageUrl || fallback} referrerPolicy="no-referrer"
-    onError={event => {
-      if (event.currentTarget.getAttribute('src') !== fallback) event.currentTarget.src = fallback
-    }} />
+  const [failed, setFailed] = useState(null)
+  const src = product.imageUrl
+  if (!src || failed === src) {
+    return <div className={className + ' km-no-photo'} aria-label="No crop photo">
+      <Icon name="Leaf" /><span>No photo</span>
+    </div>
+  }
+  return <img className={className} alt={product.name} src={src} referrerPolicy="no-referrer"
+    onError={() => setFailed(src)} />
 }
 
 export function SaveCrop({ product }) {

@@ -19,7 +19,7 @@ export default function FarmOverview({ products, name }) {
   const visible = products.filter(row => row.status === 'active' && row.quantityKg > 0)
   const stock = visible.reduce((sum, row) => sum + row.quantityKg, 0)
   const pending = orders && orders.filter(row => row.status === 'placed').length
-  const delivered = orders && orders.filter(row => row.status === 'delivered' &&
+  const delivered = orders && orders.filter(row => !row.testPaymentId && row.status === 'delivered' &&
     (!row.returnStatus || row.returnStatus === 'return_rejected'))
     .reduce((sum, row) => sum + Math.round(row.totalAmount * 100), 0) / 100
   const groups = [...new Set(visible.map(row => row.category))].map(category => ({
@@ -45,7 +45,7 @@ export default function FarmOverview({ products, name }) {
           <p className="mt-1 text-xl font-bold wrap-anywhere">{value}</p></div>
       </Link>)}
     </div>
-    <p className="mt-2 text-xs text-slate-600">Delivered value excludes pending, approved and completed returns. It does not confirm a payout.</p>
+    <p className="mt-2 text-xs text-slate-600">Delivered value excludes test payments and returns under review, approved or completed. It does not confirm a payout.</p>
     <div className="mt-5 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
       <section className={panel}>
         <div className="mb-3 flex items-center justify-between">

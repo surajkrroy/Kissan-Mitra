@@ -100,7 +100,6 @@ export default function Marketplace() {
               <div className={'grid gap-4 ' + (list ? '' : 'sm:grid-cols-2 lg:grid-cols-3')}>
                 {current.data.map(product => <CropCard key={product._id} product={product} list={list} />)}
               </div>
-              <p className="mt-3 text-xs text-slate-600">Illustrative photos appear where a farmer photo is unavailable.</p>
               {current.pagination.pages > 1 && <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-sm">
                 <button disabled={page === 1} onClick={() => change('page', page - 1)} className="km-button disabled:opacity-50">Previous</button>
                 Page {page} of {current.pagination.pages}

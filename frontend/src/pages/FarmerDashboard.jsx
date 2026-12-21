@@ -360,7 +360,6 @@ function FarmWorkspace() {
         <aside className="min-w-0 rounded-2xl border border-green-900/10 bg-white p-5 shadow-xs">
           <h2 className="text-lg font-bold">Listing preview</h2>
           <CropImage key={preview.imageUrl} product={preview} className="my-4 aspect-video w-full rounded-xl object-cover" />
-          <p className="text-xs text-slate-600">{preview.imageUrl ? 'Example image shown if the URL fails.' : 'Illustrative photo'}</p>
           <h3 className="mt-3 text-xl font-bold wrap-anywhere">{form.name || 'Crop name'}</h3>
           <p className="mt-1 text-sm text-slate-600 wrap-anywhere">{form.category} · {form.location || 'Farm location'}</p>
           <p className="mt-4 text-xl font-bold text-green-700">₹{form.pricePerKg || '—'} / kg</p>

@@ -1,3 +1,4 @@
+import { CropImage } from '../components/CropCard'
 import { openTestCheckout } from '../services/razorpayTest'
 import { cartKey, readCart } from '../services/cart'
 import { useContext, useEffect, useState } from 'react'
@@ -446,17 +447,7 @@ function Checkout() {
                         className="flex items-center gap-4"
                       >
                         <div className="w-16 h-16 bg-green-50 rounded-lg flex items-center justify-center overflow-hidden">
-                          {item.imageUrl ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span className="text-3xl">
-                              {item.emoji || '🌾'}
-                            </span>
-                          )}
+                          <CropImage product={item} className="size-full object-cover" />
                         </div>
 
                         <div className="flex-1">

@@ -9,7 +9,7 @@ export default function Navbar() {
   const farm = '/farmer/dashboard'
   const links = [['/', 'Home'], ['/marketplace', 'Marketplace'], ['/mandi-prices', 'Mandi Prices']]
   if (!user || user.role === 'buyer') links.push(['/cart', 'Cart'])
-  if (user?.role === 'buyer') links.push(['/orders', 'My Orders', 'Orders'], ['/favorites', 'Favorites'])
+  if (user?.role === 'buyer') links.push(['/orders', 'My Orders', 'Orders'], ['/favorites', 'Favorites'], ['/buyer/analytics', 'Analytics', 'Mandi Prices'])
   if (user?.role === 'admin') links.push(['/orders', 'All Orders', 'Orders'])
   if (user) links.unshift(['/' + user.role + '/dashboard', user.role === 'admin' ? 'Admin' : 'Dashboard'])
   if (user?.role === 'farmer') links.splice(1, 0,

@@ -1,3 +1,4 @@
+import Icon from '../components/Icon'
 
 import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -68,7 +69,7 @@ function Orders({ samples = false }) {
           </div>
         ) : shown.length === 0 ? (
           <div className="rounded-2xl bg-white p-12 text-center shadow-sm">
-            <div className="text-7xl">📦</div>
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-green-50 text-green-800"><Icon name="Orders" /></div>
             <h2 className="mt-6 text-3xl font-bold text-gray-900">
               {samples ? 'No samples yet' : 'No Orders Yet'}
             </h2>
@@ -91,7 +92,7 @@ function Orders({ samples = false }) {
               >
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
                   <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-green-50 text-5xl">
-                    🌾
+                    <Icon name="Orders" />
                   </div>
 
                   <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">

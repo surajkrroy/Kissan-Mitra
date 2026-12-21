@@ -176,7 +176,6 @@ function ProductView({ id }) {
           <div className="relative min-w-0">
             <SaveCrop product={product} />
             <CropImage product={product} className="aspect-[5/4] w-full rounded-xl object-cover" />
-            <p className="mt-2 text-xs text-slate-600">{product.imageUrl ? 'Illustrative photo if seller image fails to load.' : 'Illustrative photo · no farmer photo supplied'}</p>
           </div>
           <div className="min-w-0 wrap-anywhere">
             <span className="inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">{product.category}</span>

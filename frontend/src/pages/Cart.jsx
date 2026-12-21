@@ -1,3 +1,4 @@
+import { CropImage } from '../components/CropCard'
 import { SessionContext } from '../services/apiClient'
 import { cartKey, readCart } from '../services/cart'
 import { useContext, useEffect, useState } from 'react'
@@ -96,17 +97,7 @@ function Cart() {
                 >
                   <div className="flex flex-col sm:flex-row gap-5">
                     <div className="w-full sm:w-32 h-32 bg-green-50 rounded-xl flex items-center justify-center overflow-hidden">
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-6xl">
-                          {item.emoji || '🌾'}
-                        </span>
-                      )}
+                      <CropImage product={item} className="size-full object-cover" />
                     </div>
 
                     <div className="flex-1">
