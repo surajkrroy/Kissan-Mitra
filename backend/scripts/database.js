@@ -4,7 +4,9 @@ const diagnosis = require('../src/config/databaseError')
 const { prepareDevelopmentIndexes, checkConnection, missingIndexes, prepareIndexes } = require('../src/config/databaseChecks')
 
 async function main() {
-  require('dotenv').config({ path: join(__dirname, '../.env'), quiet: true })
+  if (process.env.NODE_ENV !== 'production' && !['staging', 'production'].includes(process.env.KM_ENV)) {
+    require('dotenv').config({ path: join(__dirname, '../.env'), quiet: true })
+  }
   const { client, stage, database, deployed } = databaseTarget()
   const args = process.argv.slice(2)
   const prepare = args[0] === '--prepare'
@@ -17,6 +19,10 @@ async function main() {
   console.log('Environment:', stage, '| Database:', database, '|', prepare ? 'Prepare indexes' : 'Read only')
   try {
     await client.connect()
+    if (deployed) {
+      await require('../src/config/databasePermissions').enforceDeploymentGrants(client, prepare)
+      console.log('PASS | Verified deployment grants for', prepare ? 'migration' : 'runtime')
+    }
     await checkConnection(client)
     console.log('PASS | Connection, read access and snapshot transaction')
     if (prepare && existingDev) await prepareDevelopmentIndexes(client.db())
@@ -26,7 +32,7 @@ async function main() {
       console.log('MISSING |', name, spec ? JSON.stringify(spec) : 'collection')
     }
     if (missing.length) {
-      console.log('REVIEW | Missing collections or indexes. Development can continue.')
+      console.log(deployed ? 'STOP | Missing collections or indexes.' : 'REVIEW | Missing collections or indexes. Development can continue.')
       process.exitCode = 2
     } else console.log('PASS | Required collections and indexes')
     console.log('Not tested: application writes, backups, restore or network access from other hosts.')

@@ -34,7 +34,8 @@ function databaseTarget(env = process.env, developmentOnly = false) {
     const params = new URLSearchParams(uri.split('?')[1])
     const unsafe = [...params].some(([name, value]) =>
       /^(tlsInsecure|tlsAllowInvalidCertificates|tlsAllowInvalidHostnames)$/i.test(name) && value.toLowerCase() !== 'false')
-    if (!options.tls || unsafe || options.rejectUnauthorized === false) {
+    if (!options.tls || unsafe || options.rejectUnauthorized === false || options.checkServerIdentity ||
+        env.NODE_TLS_REJECT_UNAUTHORIZED === '0' || process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
       throw new TargetError('Staging and production require verified TLS.')
     }
     if (!options.credentials?.username) throw new TargetError('Deployment database credentials required.')
@@ -42,4 +43,4 @@ function databaseTarget(env = process.env, developmentOnly = false) {
   return { stage, database, deployed, client }
 }
 
-module.exports = { databaseTarget, TargetError }
+module.exports = { databaseTarget, TargetError, names }

@@ -7,7 +7,10 @@ const required = {
   testreceipts: ['find', 'insert', 'update', 'listIndexes'],
 }
 
-function assess(auth, database) {
+const migration = Object.fromEntries(Object.keys(required).map(name =>
+  [name, ['find', 'listIndexes', 'createCollection', 'createIndex']]))
+
+function assess(auth, database, baseline = required) {
   const missing = []
   const review = new Set()
   const grants = auth?.authenticatedUserPrivileges
@@ -29,7 +32,7 @@ function assess(auth, database) {
     if (actions.some(a => /User|Role|^anyAction$|^shutdown$|^setParameter$/.test(a))) {
       review.add('Account, role or server administration privileges.')
     }
-    if (actions.some(a => ['createIndex', 'createCollection', 'collMod'].includes(a))) {
+    if (baseline === required && actions.some(a => ['createIndex', 'createCollection', 'collMod'].includes(a))) {
       review.add('Schema management privileges beyond deployed runtime needs.')
     }
     if (typeof resource.system_buckets === 'string') {
@@ -49,7 +52,7 @@ function assess(auth, database) {
     if (!all && db !== '' && db !== database) continue
     if (all || collection === '') review.add('Database-wide collection access.')
     else if (!Object.hasOwn(required, collection)) review.add('Access to additional collections.')
-    for (const [name, expected] of Object.entries(required)) {
+    for (const [name, expected] of Object.entries(baseline)) {
       if (!all && collection !== '' && collection !== name) continue
       for (const action of actions) {
         if (action === 'anyAction') expected.forEach(value => granted[name].add(value))
@@ -61,7 +64,7 @@ function assess(auth, database) {
       }
     }
   }
-  for (const [name, expected] of Object.entries(required)) {
+  for (const [name, expected] of Object.entries(baseline)) {
     for (const action of expected) {
       if (!granted[name].has(action)) missing.push(name + '.' + action)
     }
@@ -69,7 +72,7 @@ function assess(auth, database) {
   return { known: true, missing, review: [...review] }
 }
 
-async function audit(client, expectedUser) {
+async function audit(client, expectedUser, baseline = required) {
   const result = await client.db('admin').command({ connectionStatus: 1, showPrivileges: true }, { timeoutMS: 10000 })
   if (expectedUser) {
     const users = result.authInfo?.authenticatedUsers
@@ -77,7 +80,17 @@ async function audit(client, expectedUser) {
       return { known: false, missing: [], review: ['Unexpected authenticated identity.'] }
     }
   }
-  return assess(result.authInfo, client.db().databaseName)
+  return assess(result.authInfo, client.db().databaseName, baseline)
 }
 
-module.exports = { assess, audit }
+async function enforceDeploymentGrants(client, prepare = false) {
+  const result = await audit(client, undefined, prepare ? migration : required)
+  if (!result.known || result.review.length || result.missing.length) {
+    const { TargetError } = require('./databaseTarget')
+    const role = prepare ? 'migration' : 'runtime'
+    const reasons = [...result.missing, ...result.review].join(', ')
+    throw new TargetError('Deployment ' + role + ' grants rejected. ' + reasons)
+  }
+}
+
+module.exports = { assess, audit, enforceDeploymentGrants, required, migration }

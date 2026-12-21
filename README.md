@@ -141,7 +141,7 @@ Exit 0 means the reported grants match the baseline. Exit 1 means the audit coul
 
 For a read-only check before switching development credentials, run `npm run db:verify-dev` from backend in an interactive terminal. Use the new Atlas database password at the hidden prompt. This checks only `km_app_dev` on the configured Atlas SRV host and `kisanmitra`, with verified TLS and admin as the authentication database. It checks the authenticated identity, grants, snapshot reads and indexes. It does not save credentials, change .env or switch running servers. Never supply a password on the command line.
 
-After a successful development check, keep the previous credentials in a password manager for rollback. Run `npm run db:use-dev` in backend to replace only the credentials in the single Atlas MONGO_URI line in backend/.env. The command tests the resulting URI before saving and leaves the Atlas accounts unchanged. Restart the running backend and run `npm run db:permissions`. The restricted runtime checks existing indexes without creating them. Actual application writes still need separate testing.\n
+After a successful development check, keep the previous credentials in a password manager for rollback. Run `npm run db:use-dev` in backend to replace only the credentials in the single Atlas MONGO_URI line in backend/.env. The command tests the resulting URI before saving and leaves the Atlas accounts unchanged. Restart the running backend and run `npm run db:permissions`. The restricted runtime checks existing indexes without creating them. Actual application writes still need separate testing.
 The audit is advisory. It does not test real writes, Atlas project access, cluster restrictions, IP allowlists, backups, or user roles in the website. Review those independently. Before replacing an existing credential, test the candidate against an isolated staging database with db:check, db:permissions and a disposable account checkout and cancellation. Keep the previous deployment settings available for rollback until the replacement is verified.
 
 ### Existing development indexes
@@ -158,10 +158,23 @@ The same command reopens the file and restores it to a fresh authenticated Mongo
 
 To retest offline use `npm run db:restore-test` for the latest saved file or `npm run db:restore-test -- FILENAME.kmbackup` for a specific backup in that folder. The drill cannot write into a running database. It does not restore data permanently. It excludes custom indexes, unrelated collections, database roles, browser carts, external images and the UPI Lab ledger. Use an independent managed backup and recovery plan for deployment. See [MongoDB Atlas backup options](https://www.mongodb.com/docs/atlas/backup-restore-cluster/).
 
+### Staging and production database setup
+
+From backend, run `npm run db:plan -- staging` or `npm run db:plan -- production` to print a role checklist offline. This command never opens .env or contacts Atlas. Configure each role for the exact database and four named collections shown in the plan. Leave wildcard permissions off. Use a separate account per role and per environment, restricted to the intended cluster. Assign only that custom role.
+
+| Job | Identity | Required checks |
+| --- | --- | --- |
+| Prepare schema | Environment-specific migration user | find, listIndexes, createCollection and createIndex on each collection |
+| Run API and db:check | Environment-specific runtime user | Exact runtime baseline above |
+
+Supply NODE_ENV=production, the matching KM_ENV and MONGO_URI through the deployment job's environment. The deployment database CLI skips the laptop .env when these deployment flags are supplied. Use the migration URI only in the setup job. The API host must receive the runtime URI and its own JWT_SECRET. Never expose either URI in frontend settings or command arguments.
+
+Deployment db:indexes checks migration grants before changing schema. Deployment db:check and startup check runtime grants. All three stop if privilege metadata is unavailable, incomplete or too broad. Database access in development is unchanged. A passing database check does not verify Atlas project settings, cluster restrictions, backups, actual application writes or deployment connectivity from another host.
+
 ### Release procedure
 
 1. Provision separate staging and production targets and credentials. Scope the runtime user to its own database and cluster, with application reads and writes and index inspection. Use a separate migration identity with collection and index creation privileges. Require verified TLS and restrict network access to the deployment host. Use different JWT secrets. Keep deployment secrets out of the laptop development file.
-2. Run the read-only check from staging. For a fresh staging database run `npm run db:indexes -- kisanmitra_staging` using migration credentials. This creates missing collections and indexes, including unique email, product search, sorted listings and order history. It never drops indexes. If a conflicting index, duplicate email or permission error stops preparation, review before retrying. Earlier successful operations remain. Repeat the read-only check with the runtime identity.
+2. Run the read-only check from staging with the runtime identity. Missing collections are expected on an empty database. For a fresh staging database run `npm run db:indexes -- kisanmitra_staging` using migration credentials. This creates missing collections and indexes, including unique email, product search, sorted listings and order history. It never drops indexes. If a conflicting index, duplicate email or permission error stops preparation, review before retrying. Earlier successful operations remain. Repeat the read-only check with the runtime identity.
 3. On staging, use disposable accounts to verify registration, listing, checkout, cancellation, inventory restoration, authorization and server restart. Check query plans and response times with representative data. Never seed production with development records or lab receipts.
 4. Before production changes verify the actual backup plan, retention, last successful backup, restore access and acceptable data loss and downtime. Restore into an isolated target, validate collection counts, indexes and sample order totals, and record recovery time. Keep customer data restricted. Never restore over the source during a drill.
 5. After review, repeat the migration procedure for the exact production name with production credentials and a verified recovery point. Validate from the production host before sending traffic. Stop rollout on a failed check. Roll back the application version first when compatible and keep existing data and indexes intact.

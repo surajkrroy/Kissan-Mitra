@@ -11,6 +11,7 @@
     "admin": "node scripts/admin.js",
     "local": "node scripts/local.js",
     "both": "node scripts/local.js --both",
+    "db:plan": "node scripts/databasePlan.js",
     "db:check": "node scripts/database.js",
     "db:verify-dev": "node scripts/permissions.js --verify-dev",
     "db:use-dev": "node scripts/useDev.js",

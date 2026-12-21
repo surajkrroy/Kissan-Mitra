@@ -11,6 +11,9 @@ async function connectDB() {
       serverSelectionTimeoutMS: 10000,
       ...(provisioned && { autoIndex: false, autoCreate: false }),
     })
+    if (deployed) {
+      await require('./databasePermissions').enforceDeploymentGrants(mongoose.connection.getClient())
+    }
     if (provisioned) {
       await checkConnection(mongoose.connection.getClient())
       if ((await missingIndexes(mongoose.connection.db)).length) {
