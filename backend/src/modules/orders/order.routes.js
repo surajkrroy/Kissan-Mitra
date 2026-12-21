@@ -8,12 +8,18 @@ const Order = require("./order.model");
 const verifyLabPayment = require("./upiLab");
 const { createHash } = require("node:crypto");
 const razorpay = require("./razorpayTest");
+const customerReviews = require("./customerReviews");
+const requirePrepayment = req => req.app.locals.requirePrepayment === true || process.env.KM_REQUIRE_PREPAYMENT === "1";
 router.use(authenticate);
+
+router.post("/:id/reviews/:product", allowRoles("buyer"), customerReviews.submit);
+router.delete("/:id/reviews/:product/:version", allowRoles("buyer", "admin"), customerReviews.withdraw);
 
 router.get("/payment-options", allowRoles("buyer"), (req, res) => {
   res.set("Cache-Control", "private, no-store").json({
     razorpayTest: razorpay.enabled(),
-    simulator: req.app.locals.paymentSimulator === true,
+    prepaymentRequired: requirePrepayment(req),
+    simulator: !requirePrepayment(req) && req.app.locals.paymentSimulator === true,
     upiLab: req.app.locals.paymentSimulator === true && req.app.locals.upiLab === true,
   });
 });
@@ -138,6 +144,12 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   const fingerprint = createHash("sha256")
     .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod]), ...(sample ? ["sample", sampleNote.trim()] : [])]))
     .digest("hex");
+  // Honour completed retries from before a policy change. A new order needs
+  // an independent provider check, never a client-selected approval scenario.
+  if (requirePrepayment(req) && !online && !lab &&
+      !await Receipt.exists({ _id: receiptId, request: fingerprint, "orders.0": { $exists: true } })) {
+    return res.status(409).json({ message: "Prepayment required. COD, samples and manual simulation are unavailable." });
+  }
   // Bind the key before contacting a separate service, even if MongoDB later aborts.
   try {
     await Receipt.updateOne({ _id: receiptId }, { $setOnInsert: {

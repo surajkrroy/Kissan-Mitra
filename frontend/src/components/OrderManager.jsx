@@ -1,3 +1,4 @@
+import { OrderReviewItem } from './CustomerReviews'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { orderApi } from '../services/apiClient'
@@ -135,6 +136,10 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
                   </li>
                 ))}
               </ul>
+              {admin && order.items.filter(item => item.review).map(item =>
+                <OrderReviewItem key={item.product} orderId={order._id} item={item} admin
+                  onChange={review => setOrders(rows => rows.map(row => row._id !== order._id ? row :
+                    { ...row, items: row.items.map(crop => crop.product === item.product ? { ...crop, review } : crop) }))} />)}
               {order.sample && <p className="mb-3 rounded-xl bg-green-50 p-3 text-sm">Sample · Cash on delivery{order.sampleNote && <span className="block">Buyer note · {order.sampleNote}</span>}</p>}
               {order.testPaymentId && (
                 <p className="mt-3 text-sm font-semibold text-amber-800">

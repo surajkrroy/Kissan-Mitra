@@ -231,6 +231,8 @@ router.get(
   })
 );
 
+router.get("/:id/reviews", require("../orders/customerReviews").list);
+
 // Public product details: active products only.
 router.get(
   "/:id",

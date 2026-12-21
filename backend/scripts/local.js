@@ -143,6 +143,8 @@ async function main() {
   app.locals.farmerVerification = process.argv.includes('--verify-farmers')
   if (app.locals.farmerVerification) console.log('Local farmer verification enabled. Only approved farmers can sell.')
   app.locals.profileEdits = true
+  app.locals.requirePrepayment = process.argv.includes('--require-prepayment')
+  if (app.locals.requirePrepayment) console.log('Local prepayment required. Enable --upi-lab to accept test orders.')
   app.locals.paymentSimulator = true
   app.locals.upiLab = process.argv.includes('--upi-lab')
   server = app.listen(5000, '127.0.0.1')

@@ -40,7 +40,8 @@ function Checkout() {
   const [lab, setLab] = useState(false)
   const [razorpay, setRazorpay] = useState(false)
   const [simulator, setSimulator] = useState(false)
-  const [method, setMethod] = useState('cod')
+  const [method, setMethod] = useState('')
+  const [policy, setPolicy] = useState('loading')
   const pendingKey = 'km_pending_' + key
   const [pending, setPending] = useState(() => stored(localStorage, pendingKey))
   const [check, setCheck] = useState(0)
@@ -68,8 +69,15 @@ function Checkout() {
   useEffect(() => {
     const controller = new AbortController()
     apiRequest('/orders/payment-options', { signal: controller.signal })
-      .then(data => { setSimulator(data.simulator === true); setLab(data.upiLab === true); setRazorpay(data.razorpayTest === true) })
-      .catch(() => setSimulator(false))
+      .then(data => {
+        if (controller.signal.aborted) return
+        setSimulator(data.simulator === true)
+        setLab(data.upiLab === true)
+        setRazorpay(data.razorpayTest === true)
+        setPolicy(data.prepaymentRequired ? 'prepaid' : 'standard')
+        setMethod(!data.prepaymentRequired ? 'cod' : data.razorpayTest ? 'razorpay-test' : data.upiLab ? 'upi-lab' : '')
+      })
+      .catch(() => { if (!controller.signal.aborted) setPolicy('error') })
     return () => controller.abort()
   }, [])
 
@@ -103,7 +111,7 @@ function Checkout() {
 
   const placeOrder = async (e) => {
     e.preventDefault()
-    if (loading) return
+    if (loading || !method) return
     setError('')
 
     if (cartItems.length === 0) {
@@ -387,11 +395,17 @@ function Checkout() {
                     <Icon name="Cart" /> Payment Method
                   </h2>
 
-                  <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
+                  {policy === 'loading' && <p role="status">Checking payment methods…</p>}
+                  {policy === 'error' && <p role="alert">Payment options unavailable. Reload before ordering.</p>}
+                  {policy === 'prepaid' && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-amber-950">
+                    {method ? 'Prepayment required. Orders are placed after the test provider confirms payment.' :
+                      'Prepayment required. Checkout is unavailable because no payment provider is connected.'}
+                  </p>}
+                  {policy === 'standard' && <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                     <input type="radio" name="method" checked={method === 'cod'} disabled={loading}
                       onChange={() => { setMethod('cod'); setError('') }} />
                     <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
-                  </label>
+                  </label>}
                   {razorpay && (
                     <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'razorpay-test'}
@@ -401,7 +415,7 @@ function Checkout() {
                       </span>
                     </label>
                   )}
-                  {!razorpay && !lab && !simulator && (
+                  {policy === 'standard' && !razorpay && !lab && !simulator && (
                     <p className="mt-3 text-sm text-gray-600">Online payment is unavailable here. No advance payment is required.</p>
                   )}
                   {lab && (
@@ -441,10 +455,10 @@ function Checkout() {
 
                   <button
                     type="submit"
-                    disabled={loading || cartItems.length === 0}
+                    disabled={!method || loading || cartItems.length === 0}
                     className="km-button mt-5 w-full disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'Processing…' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
+                    {loading ? 'Processing…' : !method ? 'Awaiting payment options' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
                   </button>
 
                   <Link

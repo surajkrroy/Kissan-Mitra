@@ -1,3 +1,4 @@
+import { OrderReviewItem } from '../components/CustomerReviews'
 import { labels } from '../services/orderLabels'
 import Icon from '../components/Icon'
 import { useContext, useEffect, useState } from 'react'
@@ -160,6 +161,13 @@ function TrackingDetails({ id }) {
             )}
             {order.returnStatus && <p className="mt-4 break-words text-sm">Reason · {order.returnReason}</p>}
             {order.status === 'delivered' && <p className="mt-2 text-sm text-gray-600">Returns are reviewed separately. No automatic refund.</p>}
+            {user?.role === 'buyer' && order.status === 'delivered' && !order.sample && !order.testPaymentId &&
+              <section className="mt-6 border-t border-green-950/10 pt-5">
+                <h3 className="text-lg font-bold">Rate your purchase</h3>
+                {order.items.map(item => <OrderReviewItem key={item.product} orderId={order._id} item={item}
+                  onChange={review => setOrder(previous => ({ ...previous, items: previous.items.map(row =>
+                    row.product === item.product ? { ...row, review } : row) }))} />)}
+              </section>}
             {actionError && <p role="alert" className="mt-3 text-red-700">{actionError}</p>}
             {!complete(order.status) && <p className="mt-6 text-sm text-slate-600">Updates every 15 seconds.</p>}
           </section>

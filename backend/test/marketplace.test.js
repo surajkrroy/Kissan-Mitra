@@ -413,6 +413,8 @@ test('order and inventory lifecycle', {
     t.after(() => { delete app.locals.paymentSimulator; delete app.locals.upiLab })
     await submit(403)
     app.locals.upiLab = true
+    app.locals.requirePrepayment = true
+    t.after(() => { delete app.locals.requirePrepayment })
     const real = global.fetch
     let mode = 'offline'
     let record
@@ -685,6 +687,8 @@ test('order and inventory lifecycle', {
       if (path === 'orders/order_2/payments') return { items: [{ ...payment, id: 'pay_2', order_id: 'order_2' }] }
       throw Error('Unexpected gateway request')
     })
+    app.locals.requirePrepayment = true
+    t.after(() => { delete app.locals.requirePrepayment })
     const start = await post(202)
     assert.equal(start.checkout.amount, 17500)
     assert.ok(!JSON.stringify(start).includes(config.RAZORPAY_TEST_KEY_SECRET))
@@ -728,6 +732,84 @@ test('order and inventory lifecycle', {
     await request('GET', 'admin/listings', login.token)
     await request('GET', 'orders/mine', login.token)
   })
+  await t.test('only delivered purchases can be reviewed once per crop, with private order fields excluded', async t => {
+    const moderator = await register('reviewmod', 'buyer')
+    await mongoose.model('User').updateOne({ email: 'reviewmod@example.test' }, { role: 'admin' })
+    t.after(async () => {
+      await mongoose.model('User').updateOne({ email: 'reviewmod@example.test' }, { role: 'buyer' })
+    })
+    const listing = (await request('POST', 'products', farmer, { ...product, quantityKg: 30 }, 201)).data._id
+    const item = { productId: listing, quantityKg: 1, expectedPricePerKg: 20 }
+    const payload = { attemptId: randomUUID(), deliveryAddress: 'Private Street', items: [item] }
+    const order = (await request('POST', 'orders', buyer, payload, 201)).data
+    const endpoint = 'orders/' + order._id + '/reviews/' + listing
+    const publicPath = 'products/' + listing + '/reviews'
+    const read = () => request('GET', publicPath)
+    const body = { rating: 4, comment: '  Good grain  ' }
+    await request('POST', endpoint, null, body, 401)
+    await request('POST', endpoint, buyer, body, 409)
+    assert.equal((await read()).average, null)
+    for (const status of ['accepted', 'packed', 'shipped', 'delivered']) {
+      await request('PATCH', 'orders/' + order._id + '/status', farmer, { status })
+    }
+    await request('POST', endpoint, farmer, body, 403)
+    await request('POST', endpoint, staff, body, 409)
+    await request('POST', 'orders/' + order._id + '/reviews/' + id, buyer, body, 409)
+    for (const bad of [{ rating: 0 }, { rating: 6 }, { rating: 2.5 }, { rating: '4' },
+      { rating: 2, comment: 'x'.repeat(501) }, { ...body, hidden: true }]) {
+      await request('POST', endpoint, buyer, bad, 422)
+    }
+    const race = await Promise.all([1, 2].map(() => fetch(root + '/api/v1/' + endpoint, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + buyer, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })))
+    assert.deepEqual(race.map(r => r.status).sort(), [201, 409])
+    const result = await read()
+    assert.equal(result.total, 1)
+    assert.equal(result.average, 4)
+    assert.deepEqual(Object.keys(result.data[0]).sort(), ['comment', 'createdAt', 'rating'])
+    assert.equal(result.data[0].comment, 'Good grain')
+    assert.deepEqual((await request('GET', publicPath + '?page=2')).data, [])
+    await request('GET', publicPath + '?page=-1', null, undefined, 400)
+    await request('PATCH', 'products/' + listing, farmer, { status: 'hidden' })
+    await request('GET', publicPath, null, undefined, 404)
+    await request('PATCH', 'products/' + listing, farmer, { status: 'active' })
+    const stored = (await request('GET', 'orders/mine?orderId=' + order._id, buyer)).data[0].items[0].review
+    const first = endpoint + '/' + stored.version
+    await request('DELETE', first, farmer, undefined, 403)
+    await request('DELETE', first, staff, undefined, 404)
+    await request('DELETE', first, buyer)
+    assert.equal((await read()).total, 0)
+    const next = (await request('POST', endpoint, buyer, { rating: 5 }, 201)).review
+    await request('DELETE', first, moderator, undefined, 404)
+    await request('DELETE', endpoint + '/' + next.version, moderator)
+    assert.equal((await read()).total, 0)
+    await request('POST', endpoint, buyer, body, 409)
+    const Order = mongoose.model('Order')
+    for (const extra of [{ sample: true }, { testPaymentId: randomUUID() }, { status: 'cancelled' }]) {
+      const fixture = await Order.create({ buyer: order.buyer, items: order.items, deliveryAddress: 'Private Street',
+        totalAmount: 20, status: 'delivered', ...extra })
+      await request('POST', 'orders/' + fixture.id + '/reviews/' + listing, buyer, body, 409)
+    }
+  })
+
+  await t.test('prepayment gate rejects new COD, samples and client approval while allowing completed retries', async t => {
+    const listing = (await request('POST', 'products', farmer, product, 201)).data._id
+    const payload = { attemptId: randomUUID(), deliveryAddress: 'Delivery address',
+      items: [{ productId: listing, quantityKg: 1, expectedPricePerKg: 20 }] }
+    const original = (await request('POST', 'orders', buyer, payload, 201)).data
+    app.locals.requirePrepayment = true
+    app.locals.paymentSimulator = true
+    t.after(() => { delete app.locals.requirePrepayment; delete app.locals.paymentSimulator })
+    const options = await request('GET', 'orders/payment-options', buyer)
+    assert.equal(options.prepaymentRequired, true)
+    assert.equal(options.simulator, false)
+    assert.equal((await request('POST', 'orders', buyer, payload, 201)).data._id, original._id)
+    for (const extra of [{}, { paymentMethod: 'cod' }, { sample: true }, { paymentMethod: 'simulator', scenario: 'approve' }]) {
+      await request('POST', 'orders', buyer, { ...payload, attemptId: randomUUID(), ...extra }, 409)
+    }
+    assert.equal((await request('GET', 'products/' + listing)).data.quantityKg, 4)
+  })
+
   await t.test('COD samples enforce limits, bind retries and restore stock once', async () => {
     const crop = (await request('POST', 'products', farmer, { ...product, quantityKg: 12 }, 201)).data
     const item = { productId: crop._id, quantityKg: 3, expectedPricePerKg: 20 }

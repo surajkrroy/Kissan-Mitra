@@ -1,3 +1,4 @@
+import { CustomerReviews } from '../components/CustomerReviews'
 import CropCard, { CropImage, SaveCrop } from '../components/CropCard'
 import Icon from '../components/Icon'
 import { cartKey, readCart } from '../services/cart'
@@ -225,6 +226,7 @@ function ProductView({ id }) {
           <Link className="mt-5 flex items-center gap-2 text-sm font-semibold text-green-700" to="/mandi-prices"><Icon name="Mandi Prices" />Check mandi prices →</Link>
         </aside>
       </div>
+      <CustomerReviews id={id} />
       {related.length > 0 && <section className="mt-8">
         <div className="mb-4 flex justify-between gap-2"><h2 className="text-xl font-bold">Related crops</h2>
           <Link className="font-semibold text-green-700" to={categoryPath}>View all →</Link></div>

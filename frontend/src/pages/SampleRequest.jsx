@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { orderApi, productApi, SessionContext } from '../services/apiClient'
+import { apiRequest, orderApi, productApi, SessionContext } from '../services/apiClient'
 import { CropImage } from '../components/CropCard'
 import Icon from '../components/Icon'
 
@@ -29,8 +29,8 @@ function RequestForm({ id }) {
     window.scrollTo(0, 0)
     if (pending) return
     let active = true
-    productApi.get(id).then(({ data }) => {
-      if (active) setProduct(data || false)
+    Promise.all([productApi.get(id), apiRequest('/orders/payment-options')]).then(([{ data }, options]) => {
+      if (active) setProduct(options.prepaymentRequired ? 'prepaid' : data || false)
     }).catch(() => { if (active) setProduct(false) })
     return () => { active = false }
   }, [id, pending, retry])
@@ -99,7 +99,9 @@ function RequestForm({ id }) {
         <p className="my-3">We’ll find the order or close the unfinished attempt before you try again.</p>
         <button onClick={recover} disabled={busy} className="km-button">Check request</button>
         <Link to="/samples" className="ml-4 underline">My samples</Link>
-      </section> : product === null ? <p>Loading crop…</p> : !product ?
+      </section> : product === 'prepaid' ?
+        <p className={panel}>Samples require cash on delivery. This store currently requires prepayment.</p>
+        : product === null ? <p>Loading crop…</p> : !product ?
         <p>Listing unavailable. <button className="underline" onClick={() => { setProduct(null); setRetry(retry + 1) }}>Retry</button></p> :
         <form onSubmit={submit} className="grid items-start gap-5 lg:grid-cols-[1.65fr_1fr]">
           <div className="grid min-w-0 gap-5">

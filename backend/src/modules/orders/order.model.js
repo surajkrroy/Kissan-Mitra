@@ -5,6 +5,16 @@ const orderItemSchema = new mongoose.Schema({
   name: { type: String, required: true },
   pricePerKg: { type: Number, required: true, min: 0 },
   quantityKg: { type: Number, required: true, min: 0.01 },
+  review: {
+    type: new mongoose.Schema({
+      version: { type: mongoose.Schema.Types.ObjectId, required: true },
+      rating: { type: Number, min: 1, max: 5, required: true },
+      comment: { type: String, maxlength: 500 },
+      createdAt: { type: Date, required: true },
+      hidden: Boolean,
+    }, { _id: false }),
+    default: undefined,
+  },
   lineTotal: { type: Number, required: true, min: 0 },
 }, { _id: false });
 const orderSchema = new mongoose.Schema({

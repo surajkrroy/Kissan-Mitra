@@ -1,6 +1,19 @@
 # Kissan Mitra requirements review
 
-Reviewed against Experiment 1, the supplied Kisan Mitra SRS. Three business rules remain open. BR-01 has a manual review workflow with an evidence policy still to define. Location-based discovery is an additional requirement.
+Reviewed against Experiment 1, the supplied Kisan Mitra SRS. Three business rules remain open for production. BR-01 has a manual review workflow with an evidence policy still to define. Location-based discovery is an additional requirement.
+
+## Remaining release milestones
+
+These eight milestones group the outstanding work. Local tests alone cannot establish deployment or production readiness.
+
+1. Deploy the React build and Express API together to Render staging using the existing Blueprint. Check HTTPS, deep links, catalogue and staging Atlas access. Verify an isolated purchase and review.
+2. Agree on farmer identity evidence, enable the approval gate with the appropriate grants and verify the administrator workflow on staging.
+3. Decide the COD exception and complete production payment confirmation, reconciliation and receipts.
+4. Add admin dispute decisions and recorded refunds, including retry and reconciliation checks.
+5. Implement delivery-partner handoff, tracking updates and the 24-hour escalation rule.
+6. Check the release candidate with farmers and buyers, mobile and keyboard navigation, security controls, and an isolated capacity test.
+7. Establish production backup retention, a timed restore exercise, monitoring and alerts.
+8. Deploy to a separate production environment, verify HTTPS and core flows, and rehearse rollback.
 
 ## Functional coverage
 
@@ -8,7 +21,7 @@ Reviewed against Experiment 1, the supplied Kisan Mitra SRS. Three business rule
 | --- | --- | --- |
 | FR-01 | Farmer registration, sign-in and profile. Profile edits work locally and are optional on the network. | Agree on offline evidence for the optional approval gate before enabling it for all farms. |
 | FR-02 | Farmer listings include crop name, price, weight, description, optional photo URL and location. | Confirm whether a hosted upload or multiple photos are required. |
-| FR-03 | Buyers can register, browse, filter, sort and compare stock and prices. | Listings without a saved area remain searchable by text. |
+| FR-03 | Buyers can register, browse, filter, sort and compare stock and prices. Delivered orders support customer ratings and comments with admin moderation. | Listings without a saved area remain searchable by text. |
 | FR-04 | COD and separate test integrations exist. | Live payment, reconciliation, refunds and real receipts remain unverified. Test receipts cannot establish a paid transaction. |
 | FR-05 | Cart, checkout, stock deduction, split orders, status history, cancellation and return review. | Delivery status comes from the order workflow. No courier tracking integration has been established. |
 | FR-06 | In-app order and return updates for farmers and buyers. | Latest 50 events, polling while visible, read status per browser. Decide whether offline push is required. |
@@ -18,7 +31,7 @@ Reviewed against Experiment 1, the supplied Kisan Mitra SRS. Three business rule
 ## Business decisions
 
 - **BR-01** requires identity verification before listing. Enable manual farmer review to require admin approval for publishing, public visibility and new orders. Existing listings stay stored until approval. Profile changes reset approval. The operator must define acceptable independent evidence and enable the policy on each instance. The app stores the latest request and decision only. A request reference alone cannot verify identity.
-- **BR-02** requires payment before confirmation. The existing COD flow confirms orders before collection. Decide whether to preserve COD as an explicit exception or require prepayment. Existing COD remains available pending that decision.
+- **BR-02** requires payment before confirmation. The optional prepayment policy blocks COD, samples and manual approvals until a verified test provider is used for normal orders. COD remains the default. Decide whether to preserve it as an explicit exception and verify a live payment integration before release.
 - **BR-03** requires admin approval before dispute refunds. A farmer can review returns. Receiving goods does not issue a refund. Specify who resolves disputes and records each refund. Keep simulator reversals separate.
 - **BR-04** requires delivery partner updates within 24 hours. There is no dedicated delivery-partner role. Specify the initial handoff, event deadline, escalation and who can correct status.
 

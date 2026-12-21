@@ -14,7 +14,7 @@ async function checkSite(origin) {
   if (result.environment !== 'staging' || !result.success || result.database !== 'connected') {
     throw Error('Expected a connected staging API')
   }
-  for (const path of ['/', '/login', '/orders', '/farmer/dashboard']) {
+  for (const path of ['/', '/login', '/marketplace', '/orders', '/order-tracking', '/checkout', '/farmer/dashboard']) {
     const html = await (await read(path, 200, /text\/html/)).text()
     if (!html.includes('id="root"')) throw Error('Missing React root')
     if (path === '/') {
@@ -24,6 +24,15 @@ async function checkSite(origin) {
       if (!bundle.includes('Staging · Test orders only.')) throw Error('Missing staging frontend')
     }
   }
+  const catalogue = await (await read('/api/v1/products?limit=1', 200, /application\/json/)).json()
+  assert.ok(Array.isArray(catalogue.data), 'Missing catalogue')
+  const listing = catalogue.data[0]?._id
+  if (listing) {
+    assert.match(listing, /^[a-f0-9]{24}$/i)
+    const reviews = await (await read('/api/v1/products/' + listing + '/reviews', 200, /application\/json/)).json()
+    assert.ok(Array.isArray(reviews.data) && Number.isInteger(reviews.total), 'Missing customer reviews')
+  }
+  await read('/api/v1/orders/payment-options', 401, /application\/json/)
   await read('/api/v1/orders/mine', 401, /application\/json/)
   await read('/api/v1/not-a-route', 404, /application\/json/)
 }

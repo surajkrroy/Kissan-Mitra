@@ -16,7 +16,7 @@ function category(order) {
   return 'In progress'
 }
 
-function OrderCard({ order }) {
+function OrderCard({ order, admin }) {
   const status = order.returnStatus || order.status
   const amount = currency.format(order.totalAmount)
   const test = order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment
@@ -48,7 +48,9 @@ function OrderCard({ order }) {
         <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">Order total</p>
         <strong className="text-xl tabular-nums">{amount}</strong>
       </div>
-      <Link to={'/order-tracking?id=' + order._id} className="km-button">Track Order</Link>
+      <Link to={'/order-tracking?id=' + order._id} className="km-button">
+        {!admin && order.status === 'delivered' && !order.testPaymentId && !order.sample ? 'View & review' : 'Track Order'}
+      </Link>
     </div>
     {order.testPaymentId && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
       {test} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
@@ -124,7 +126,7 @@ function OrderList({ samples, admin }) {
               <button className="ml-2 font-semibold underline" onClick={() => { setTab('All'); setQuery('') }}>Clear filters</button>
             </div>}
             <div className="grid items-start gap-4 xl:grid-cols-2">
-              {shown.slice(0, limit).map(order => <OrderCard key={order._id} order={order} />)}
+              {shown.slice(0, limit).map(order => <OrderCard key={order._id} order={order} admin={admin} />)}
             </div>
             {shown.length > limit && <button className="km-button km-outline mt-5" onClick={() => setLimit(limit + 10)}>Show more</button>}
           </>}

@@ -10,6 +10,18 @@ Kissan Mitra connects farmers and buyers through a React marketplace and an Expr
 - The order lifecycle runs from placed to accepted, packed, shipped and delivered. Placed and accepted orders can be cancelled. Cancellation by the buyer, farmer or admin restores stock once. After delivery the buyer can request a full order return with a reason. The farmer or admin may approve or decline, then acknowledge receipt. Mixed legacy orders need admin review. Returned produce is not automatically restocked or refunded.
 - Existing admins land on `/admin/dashboard` after login. Public registration supports buyer and farmer accounts.
 
+## Customer reviews
+
+A buyer can open My Orders → View & review after delivery. Select one to five stars per crop and optionally add up to 500 characters. Each crop in a delivered order can have one review. Samples and simulated or gateway-test transactions are excluded. Returns remain independent of feedback.
+
+The product page shows the average across visible reviews and six reviews per page. Only the rating, comment and submission time are public. Never include contact or delivery details in a public comment. Buyers may remove their published feedback, then rate again. Admins can hide a review in Dashboard → Orders. A hidden review stays off the public page and cannot be reposted on that item. Reviews are stored on existing order items and use existing order permissions. No new collection or Atlas role is needed.
+
+## Prepayment policy (BR-02)
+
+COD remains the default. To test requiring payment with UPI Lab running locally, launch from the repository root with `npm --prefix backend run both -- --upi-lab --require-prepayment`. Add `--verify-farmers` to test the approval gate at the same time. The local switches affect port 5000 only.
+
+For a separate development server configured for Razorpay Test Mode, set `KM_REQUIRE_PREPAYMENT=1` in that server's environment. New COD orders, COD-only samples and client-selected simulator approvals are blocked. If neither provider is available, checkout is blocked. Completed purchases can still be recovered with their original idempotency keys. Both providers are test-only. Leave this flag off in the Render staging Blueprint to exercise the COD flow. Production prepayment needs a live integration, reconciliation and refund handling.
+
 ## Razorpay Test Mode on the network site
 
 Use a project test account configured for automatic capture. Add RAZORPAY_TEST_KEY_ID (rzp_test_ prefix) and RAZORPAY_TEST_KEY_SECRET to backend/.env only. Never commit or share credentials. Restart with `npm run both -- --upi-lab` in backend. On port 5001 open a new buyer checkout and choose **Online payment · Razorpay Test Mode**. Use dummy details and test instruments only. The local site retains its separate UPI Lab. Existing COD orders stay COD.
@@ -123,7 +135,7 @@ After deployment, replace the example origin and run from the repository root.
 npm --prefix backend run staging:check -- https://staging.example.com
 ```
 
-The check makes anonymous GET requests for database health, staging headers, the frontend bundle, direct page loads, a protected orders endpoint and an unknown API path. It does not verify browser rendering or application writes. Test those separately with disposable staging accounts.
+The check makes anonymous GET requests for database health, staging headers, the frontend bundle, direct page loads, the catalogue, the first available product’s reviews, protected orders and payment options, and an unknown API path. It does not verify browser rendering or application writes. Test those separately with disposable staging accounts.
 
 ## Database deployment checks
 
@@ -275,7 +287,7 @@ This is a local demo. Use an isolated UPI Lab ledger and avoid manual refunds du
 ## Remaining work
 
 - The homepage has illustrative crop cards. The marketplace uses database listings. Verify the daily mandi feed with a configured key before release.
-- Online payment gateway integration is pending.
+- Live payment processing is pending. Development has a test-only gateway.
 - Carts are stored per buyer in the current browser. Cross-device sync is pending.
 - Public hosting, production database connectivity, HTTPS and a post-deployment smoke test remain unverified.
 
