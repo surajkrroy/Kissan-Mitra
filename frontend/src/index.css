@@ -37,13 +37,42 @@
 
 @layer components {
   .km-control {
-    @apply grid size-10 place-items-center rounded-full border border-white/60 bg-green-950/70 font-semibold text-white hover:bg-green-900;
+    @apply grid size-10 place-items-center rounded-full border border-green-900/20 bg-white font-semibold text-green-900 hover:bg-green-100;
   }
+  .km-links { @apply order-last flex w-full gap-4 overflow-x-auto text-sm font-medium; }
+  .km-links a { @apply inline-flex min-h-10 shrink-0 items-center gap-2 border-b-2 border-transparent; }
+  .km-links a:is(:hover,[aria-current]) { @apply border-green-700 text-green-700; }
+  .km-hero, .km-welcome {
+    background: linear-gradient(90deg,#fcfaee 0%,#fcfaee 40%,#fcfaeed9 50%,transparent 68%), url('/harvest.webp') right center / 60% 100% no-repeat;
+  }
+  .km-hero { background-size: cover, max(60%,680px) auto; background-position: center,right 23%; }
+  .km-welcome { background-size: cover, 56% auto; background-position: center,right 27%; }
+  .km-search { @apply mt-6 grid max-w-[620px] items-center gap-2 rounded-2xl border border-green-900/10 bg-white p-1.5 text-sm shadow-md sm:grid-cols-[1.6fr_1fr_auto]; }
+  .km-search label { @apply flex min-w-0 items-center gap-2 px-3 py-2 text-green-900; }
+  .km-search label + label { @apply border-t border-slate-200 sm:border-t-0 sm:border-l; }
+  .km-search input { @apply min-w-0 flex-1; }
+  .km-shelf { @apply grid grid-flow-col auto-cols-[85%] gap-4 overflow-x-auto pb-2; }
+  @media (min-width: 600px) { .km-shelf { grid-auto-columns: calc((100% - 1rem)/2); } }
+  @media (min-width: 800px) { .km-shelf { grid-auto-columns: calc((100% - 2rem)/3); } }
+  @media (min-width: 1200px) { .km-shelf { grid-auto-columns: calc((100% - 4rem)/5); } }
   @media (prefers-reduced-motion: no-preference) {
-    .km-slide { animation: crop-enter .5s ease-out; }
-    @keyframes crop-enter {
-      from { opacity: .45; transform: translateX(2%); }
-      to { opacity: 1; transform: translateX(0); }
+    .km-shelf { animation: crop-enter .42s ease-out; }
+    @keyframes crop-enter { from { opacity: .7; transform: translateX(8px); } }
+  }
+  .km-account { background: linear-gradient(0deg,#002d21ee,transparent 85%), url('/harvest.webp') 65% center/cover; }
+  @media (max-width: 900px) {
+    .km-hero { background: linear-gradient(90deg,#fcfaeefc 5%,#fcfaeed9 55%,#fcfaee44), url('/harvest.webp') 65% center/cover; }
+    .km-welcome { background-size: cover, cover; }
+  }
+  @media (min-width: 1024px) {
+    .km-public { @apply order-none w-auto gap-6; }
+    .km-signed { padding-left: 208px; }
+    .km-side {
+      @apply fixed inset-y-0 left-0 flex w-52 flex-col gap-2 overflow-y-auto p-3 pt-8 text-white;
+      background: linear-gradient(#053e30 48%,#01422f99 85%,#01352b), url('/crops/other.webp') 48% bottom / auto 50% no-repeat #053e30;
     }
+    .km-side a { @apply min-h-12 rounded-xl border-0 px-4; }
+    .km-side a:is(:hover,[aria-current]) { @apply bg-emerald-700 text-white; }
+    .km-side::after { content: 'Kissan Mitra'; margin-top: auto; padding: 1rem; font-weight: bold; }
   }
 }

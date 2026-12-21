@@ -9,6 +9,7 @@ function Marketplace() {
   const [products, setProducts] = useState([])
   const [params, setParams] = useSearchParams()
   const search = params.get('q') || ''
+  const location = params.get('location') || ''
   const sort = params.get('sort') || ''
   function change(key, value) {
     const next = new URLSearchParams(params)
@@ -32,7 +33,7 @@ function Marketplace() {
       setError('')
       try {
         const result = await productApi.list({
-          page, sort, q: search.trim(), ...(category === 'All' ? {} : { category }),
+          page, location, sort, q: search.trim(), ...(category === 'All' ? {} : { category }),
         })
         if (!active) return
         if (!Array.isArray(result?.data) || !Number.isInteger(result?.pagination?.pages)) {
@@ -51,14 +52,14 @@ function Marketplace() {
       active = false
       clearTimeout(timer)
     }
-  }, [page, category, search, sort])
+  }, [page, category, search, location, sort])
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <section className="bg-green-700 text-white">
+      <section className="bg-green-50 text-green-950">
         <div className="mx-auto max-w-7xl px-6 py-8">
           <h1 className="text-3xl font-bold md:text-4xl">Marketplace</h1>
-          <p className="mt-3 text-lg text-green-100">
+          <p className="mt-3 text-base text-green-800">
             Buy fresh crops directly from farmers.
           </p>
         </div>
@@ -66,7 +67,7 @@ function Marketplace() {
 
       <section className="mx-auto max-w-7xl px-6 py-8">
         <div className="grid gap-4 rounded-2xl bg-white p-6 shadow-sm md:grid-cols-4">
-          <div className="md:col-span-2">
+          <div>
             <label htmlFor="search" className="mb-2 block text-sm font-semibold">
               Search Crops
             </label>
@@ -79,6 +80,10 @@ function Marketplace() {
             />
           </div>
 
+          <label className="font-semibold">Farm location
+            <input value={location} type="search" maxLength={80} placeholder="City or village" onChange={e => change('location', e.target.value)}
+              className="mt-2 block w-full rounded-lg border border-gray-300 px-4 py-3 font-normal" />
+          </label>
           <div>
             <label htmlFor="category" className="mb-2 block text-sm font-semibold">
               Category

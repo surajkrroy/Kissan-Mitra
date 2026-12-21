@@ -1,3 +1,7 @@
+import { useContext, useState } from 'react'
+import { SessionContext } from '../services/apiClient'
+import { savedIds, toggleSaved } from '../services/favorites'
+import Icon from './Icon'
 import { Link } from 'react-router-dom'
 import { categories } from '../services/categories'
 
@@ -12,20 +16,32 @@ export function CropImage({ product, className }) {
 }
 
 export default function CropCard({ product }) {
-  return <Link to={'/product/' + product._id}
-    className="group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-green-700 hover:shadow-md">
+  const { user } = useContext(SessionContext)
+  const [saved, setSaved] = useState(() => savedIds(user?.id).includes(product._id))
+  const [error, setError] = useState(false)
+  return <article className="relative min-w-0">
+    {user?.role === 'buyer' && <button aria-label={'Save ' + product.name} aria-pressed={saved}
+      className="absolute top-2 right-2 z-10 grid size-9 place-items-center rounded-full bg-white text-green-800 shadow"
+      onClick={() => {
+        try { setSaved(toggleSaved(user.id, product._id)); setError(false) }
+        catch { setError(true) }
+      }}><Icon name="Favorites" filled={saved} /></button>}
+    {error && <p role="alert">Browser storage unavailable.</p>}
+    <Link to={'/product/' + product._id}
+    className="group block min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-green-700 hover:shadow-md">
     <div className="relative aspect-[1.85] overflow-hidden bg-green-50">
       <CropImage product={product} className="size-full object-cover transition-transform motion-safe:group-hover:scale-105" />
-      <span className="absolute top-3 left-3 max-w-[85%] truncate rounded-md bg-white/95 px-2 py-1 text-xs font-semibold text-green-900">{product.category}</span>
+      <span className="absolute top-3 left-3 max-w-[65%] truncate rounded-md bg-white/95 px-2 py-1 text-xs font-semibold text-green-900">{product.category}</span>
     </div>
-    <div className="p-4">
+    <div className="p-3">
       <h3 className="truncate text-lg font-bold">{product.name}</h3>
       <p className="mt-1 truncate text-sm text-slate-600">{product.location} · {product.farmer?.name || 'Farmer'}</p>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <span className="text-xl font-bold text-green-800">₹{product.pricePerKg}<span className="text-sm font-normal"> / kg</span></span>
         <span className="text-xs text-slate-600">{product.quantityKg} kg available</span>
       </div>
-      <div className="mt-3 flex justify-between text-sm font-semibold text-green-700">View details <span aria-hidden="true">→</span></div>
+      <div className="mt-3 flex justify-between rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-700">View details <span aria-hidden="true">→</span></div>
     </div>
-  </Link>
+    </Link>
+  </article>
 }

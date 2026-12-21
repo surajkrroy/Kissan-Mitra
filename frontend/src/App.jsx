@@ -4,6 +4,7 @@ import { useContext, useEffect, useState } from 'react'
 import { authApi, clearSession, SessionContext } from './services/apiClient'
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
+import BuyerHub from './pages/BuyerHub'
 import Home from './pages/Home'
 import Marketplace from './pages/Marketplace'
 import ProductDetails from './pages/ProductDetails'
@@ -47,6 +48,8 @@ function NotFound() {
 }
 
 const permissions = {
+  '/buyer/dashboard': ['buyer'],
+  '/favorites': ['buyer'],
   '/checkout': ['buyer'],
   '/orders': ['buyer', 'admin'],
   '/order-tracking': ['buyer', 'admin'],
@@ -57,7 +60,7 @@ const permissions = {
 function landing(role) {
   if (role === 'farmer') return '/farmer/dashboard'
   if (role === 'admin') return '/admin/dashboard'
-  return '/marketplace'
+  return '/buyer/dashboard'
 }
 
 function Protected({ path, children }) {
@@ -152,6 +155,7 @@ function App() {
   return (
     <SessionContext.Provider value={{ ...session, signIn }}>
       <BrowserRouter>
+        <div className={session.user ? 'km-signed' : ''}>
         <Routes key={session.user?.id || 'guest'}>
           <Route path="/" element={<><Navbar /><Home /></>} />
           <Route path="/marketplace" element={<><Navbar /><Marketplace /></>} />
@@ -167,7 +171,10 @@ function App() {
           <Route path="/admin/dashboard" element={<Protected path="/admin/dashboard"><Navbar /><AdminDashboard /></Protected>} />
           <Route path="/farmer/dashboard" element={<Protected path="/farmer/dashboard"><FarmerDashboard /></Protected>} />
           <Route path="*" element={<NotFound />} />
+                  <Route path="/buyer/dashboard" element={<Protected path="/buyer/dashboard"><Navbar /><BuyerHub /></Protected>} />
+          <Route path="/favorites" element={<Protected path="/favorites"><Navbar /><BuyerHub favorites /></Protected>} />
         </Routes>
+        </div>
       </BrowserRouter>
     </SessionContext.Provider>
   )

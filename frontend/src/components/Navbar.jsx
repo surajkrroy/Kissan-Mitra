@@ -1,63 +1,40 @@
 import { useContext } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { clearSession, SessionContext } from '../services/apiClient'
+import Icon from './Icon'
 
-const publicLinks = [
-  ['/', 'Home'],
-  ['/marketplace', 'Marketplace'],
-  ['/mandi-prices', 'Mandi Prices'],
-  ['/about', 'About'],
-]
-
-function Navbar() {
+export default function Navbar() {
   const { user } = useContext(SessionContext)
-  const links = [...publicLinks]
+  const links = [['/', 'Home'], ['/marketplace', 'Marketplace'], ['/mandi-prices', 'Mandi Prices']]
   if (!user || user.role === 'buyer') links.push(['/cart', 'Cart'])
-  if (user?.role === 'buyer') links.push(['/orders', 'My Orders'])
-  if (user?.role === 'farmer') links.push(['/farmer/dashboard', 'Dashboard'])
-  if (user?.role === 'admin') links.push(['/admin/dashboard', 'Admin'], ['/orders', 'All Orders'])
-
-  function logout() {
-    // Explicit logout must not preserve the previous account's return URL.
-    clearSession({ explicit: true })
-  }
-
-  return (
-    <nav aria-label="Main" className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
-      <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">
-        <Link to="/" className="flex items-center gap-2 font-bold text-green-800">
-          <img src="/favicon.svg" alt="" className="size-8 sm:size-10" />
-          <span className="tracking-tight sm:text-xl">Kissan Mitra</span>
-        </Link>
-        <div className="order-last flex w-full flex-wrap justify-center gap-x-3 text-sm max-[370px]:gap-x-2 max-[370px]:text-xs font-medium sm:gap-x-5 xl:order-none xl:w-auto">
-          {links.map(([path, label]) => (
-            <NavLink key={path} to={path}
-              className="inline-flex min-h-10 items-center border-b-2 border-transparent text-gray-700 hover:text-green-700 aria-[current=page]:border-green-700 aria-[current=page]:text-green-700">
-              {label}
-            </NavLink>
-          ))}
-        </div>
-        <div className="flex items-center gap-3 text-sm">
-          {user ? (
-            <>
-              <div className="hidden max-w-32 sm:block">
-                <p className="truncate font-semibold">{user.name}</p>
-                <p className="text-xs capitalize text-green-800">{user.role}</p>
-              </div>
-              <button onClick={logout} className="km-button km-outline px-3 py-2">
-                Logout
-              </button>
-            </>
-          ) : (
-            <>
-              <Link to="/login" className="font-semibold text-green-800">Login</Link>
-              <Link to="/register" className="km-button px-3 py-2">Register</Link>
-            </>
-          )}
-        </div>
+  if (user?.role === 'buyer') links.push(['/orders', 'My Orders', 'Orders'], ['/favorites', 'Favorites'])
+  if (user?.role === 'admin') links.push(['/orders', 'All Orders', 'Orders'])
+  if (user) links.unshift(['/' + user.role + '/dashboard', user.role === 'admin' ? 'Admin' : 'Dashboard'])
+  links.push(['/about', 'About'])
+  return <header className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
+    <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">
+      <Link to="/" className="flex items-center gap-2 font-bold text-green-800">
+        <img src="/favicon.svg" alt="" className="size-8 sm:size-11" />
+        <span className="tracking-tight sm:text-xl">Kissan Mitra<small className="hidden text-[11px] font-medium tracking-normal sm:block">Farmers directly to buyers</small></span>
+      </Link>
+      {user && <form action="/marketplace" className="hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm md:flex md:w-2/5">
+        <Icon name="Search" /><input name="q" maxLength={100} type="search" className="w-full" aria-label="Search marketplace" placeholder="Search crops or locations" />
+      </form>}
+      <nav aria-label="Main" className={'km-links ' + (user ? 'km-side' : 'km-public')}>
+        {links.map(([path, label, icon]) => <NavLink key={path} to={path}>
+          {(user || label === 'Cart') && <Icon name={icon || label} />}{label}
+        </NavLink>)}
+      </nav>
+      <div className="flex items-center gap-3 text-sm">
+        {user ? <>
+          <span className="grid size-9 place-items-center rounded-full bg-green-100 font-bold text-green-900">{user.name?.[0]?.toUpperCase()}</span>
+          <div className="hidden max-w-32 sm:block"><p className="truncate font-semibold">{user.name}</p><p className="text-xs capitalize text-green-800">{user.role}</p></div>
+          <button onClick={() => clearSession({ explicit: true })} className="km-button km-outline px-3 py-2">Logout</button>
+        </> : <>
+          <Link to="/login" className="font-semibold text-green-800 sm:rounded-xl sm:border sm:px-5 sm:py-3">Login</Link>
+          <Link to="/register" className="km-button px-3 py-2 sm:px-5">Register</Link>
+        </>}
       </div>
-    </nav>
-  )
+    </div>
+  </header>
 }
-
-export default Navbar
