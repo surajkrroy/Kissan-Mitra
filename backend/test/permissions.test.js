@@ -62,3 +62,17 @@ test('time-series grants do not mask regular privileges or satisfy missing ones'
   assert.match(result.review.join(' '), /bucket/)
   assert.ok(assess(auth([buckets]), database).missing.includes('orders.update'))
 })
+
+test('only the profile editing runtime opts into updates on users', t => {
+  const original = process.env.KM_PROFILE_EDITS
+  t.after(() => {
+    if (original === undefined) delete process.env.KM_PROFILE_EDITS
+    else process.env.KM_PROFILE_EDITS = original
+  })
+  process.env.KM_PROFILE_EDITS = '1'
+  assert.deepEqual(assess(auth(baseline), database).missing, ['users.update'])
+  const updates = [...baseline, grant('users', ['update'])]
+  assert.deepEqual(assess(auth(updates), database).review, [])
+  process.env.KM_PROFILE_EDITS = '0'
+  assert.ok(assess(auth(updates), database).review.length)
+})

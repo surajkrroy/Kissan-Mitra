@@ -172,6 +172,25 @@ test('order and inventory lifecycle', {
   }
   const farmer = await register('farmer', 'farmer')
   const buyer = await register('buyer', 'buyer')
+  await t.test('profile edits are opt-in, self-only and limited to contact fields', async t => {
+    const original = app.locals.profileEdits
+    t.after(() => { app.locals.profileEdits = original })
+    await request('PATCH', 'auth/me', null, { name: 'Test' }, 401)
+    if (process.env.KM_PROFILE_EDITS !== '1') await request('PATCH', 'auth/me', buyer, { name: 'Test' }, 403)
+    app.locals.profileEdits = true
+    for (const invalid of [{ role: 'admin' }, { email: 'change@example.test' }, { password: 'anything' },
+      { name: ' ' }, { phone: '123' }, { address: 'x'.repeat(301) }, { name: { nested: true } },
+      { id: (await request('GET', 'auth/me', farmer)).user.id, name: 'Other' }]) {
+      await request('PATCH', 'auth/me', buyer, invalid, 422)
+    }
+    const saved = (await request('PATCH', 'auth/me', buyer, { name: ' New Buyer ', address: 'Ranchi' })).user
+    assert.equal(saved.name, 'New Buyer')
+    assert.equal(saved.role, 'buyer')
+    assert.equal(saved.password, undefined)
+    assert.deepEqual((await request('GET', 'auth/me', buyer)).user, saved)
+    assert.equal((await request('GET', 'auth/me', farmer)).user.name, 'farmer')
+    await request('PATCH', 'auth/me', buyer, { name: 'buyer', address: '' })
+  })
   const product = { name: 'Rice', pricePerKg: 20, quantityKg: 5, category: 'Grains', location: 'Ranchi' }
   const id = (await request('POST', 'products', farmer, product, 201)).data._id
   const path = 'products/' + id
@@ -526,6 +545,18 @@ test('order and inventory lifecycle', {
     const result = (await act(farmer, 'returned')).data
     assert.equal(result.returnStatus, 'returned')
     assert.equal(result.returnReason, 'Damaged')
+    await request('GET', 'orders/notifications', null, undefined, 401)
+    assert.deepEqual((await request('GET', 'orders/notifications', otherBuyer)).data, [])
+    for (const token of [buyer, farmer]) {
+      const events = (await request('GET', 'orders/notifications', token)).data
+      assert.ok(events.length <= 50)
+      assert.equal(events[0].orderId, key)
+      assert.equal(events[0].status, 'returned')
+      assert.deepEqual(events[0].crops, ['Rice'])
+      assert.equal(events[1].status, 'return_approved')
+      assert.equal(events[0].position, 7)
+      assert.doesNotMatch(JSON.stringify(events), /deliveryAddress|returnReason|email|buyer|Damaged|testPaymentId/)
+    }
     await act(farmer, 'returned', 409)
     assert.equal(await stock(), 5)
   })

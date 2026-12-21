@@ -3,6 +3,9 @@ import { claimGuestCart } from './services/cart'
 import { useContext, useEffect, useState } from 'react'
 import { authApi, clearSession, SessionContext } from './services/apiClient'
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
+import { InboxContext, useInbox } from './services/inbox'
+import Notifications from './pages/Notifications'
+import Profile from './pages/Profile'
 import Navbar from './components/Navbar'
 import SampleRequest from './pages/SampleRequest'
 import BuyerHub from './pages/BuyerHub'
@@ -49,6 +52,8 @@ function NotFound() {
 }
 
 const permissions = {
+  '/notifications': ['buyer', 'farmer', 'admin'],
+  '/profile': ['buyer', 'farmer', 'admin'],
   '/buyer/analytics': ['buyer'],
   '/buyer/dashboard': ['buyer'],
   '/request-sample': ['buyer'],
@@ -93,16 +98,21 @@ function GuestOnly({ children }) {
   return <Navigate replace to={to} />
 }
 
+function Inbox({ user, children }) {
+  const inbox = useInbox(user?.id)
+  return <InboxContext.Provider value={inbox}>{children}</InboxContext.Provider>
+}
+
 function App() {
   const [session, setSession] = useState(() => ({
     user: null, checking: !!localStorage.getItem('km_token'),
   }))
 
-  function signIn({ token, user }) {
+  function signIn({ token, user, canEditProfile }) {
     claimGuestCart(user)
     localStorage.setItem('km_user', JSON.stringify(user))
     localStorage.setItem('km_token', token)
-    setSession({ user, token })
+    setSession({ user, token, canEditProfile })
   }
 
   useEffect(() => {
@@ -110,11 +120,11 @@ function App() {
     const token = localStorage.getItem('km_token')
     const current = () => active && token === localStorage.getItem('km_token')
     if (token) {
-      authApi.me().then(({ user }) => {
+      authApi.me().then(({ user, canEditProfile }) => {
         if (!current()) return
         claimGuestCart(user)
         localStorage.setItem('km_user', JSON.stringify(user))
-        setSession({ user, token })
+        setSession({ user, token, canEditProfile })
       }).catch(() => {
         if (current()) setSession({ user: null, failed: true })
       })
@@ -154,11 +164,18 @@ function App() {
     }
   }, [session.token])
 
+  function refreshProfile(user) {
+    if (session.token !== localStorage.getItem('km_token') || session.user?.id !== user.id) return
+    localStorage.setItem('km_user', JSON.stringify(user))
+    setSession(current => current.token === session.token ? { ...current, user } : current)
+  }
+
   if (session.checking) return <p role="status" className="p-8 text-center">Checking session…</p>
 
   return (
-    <SessionContext.Provider value={{ ...session, signIn }}>
+    <SessionContext.Provider value={{ ...session, signIn, refreshProfile }}>
       <BrowserRouter>
+        <Inbox key={session.user?.id || 'guest'} user={session.user}>
         <div className={session.user ? 'km-signed' : ''}>
         <Routes key={session.user?.id || 'guest'}>
           <Route path="/" element={<><Navbar /><Home /></>} />
@@ -169,6 +186,8 @@ function App() {
           <Route path="/about" element={<About />} />
           <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
           <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+          <Route path="/notifications" element={<Protected path="/notifications"><Navbar /><Notifications /></Protected>} />
+          <Route path="/profile" element={<Protected path="/profile"><Navbar /><Profile /></Protected>} />
           <Route path="/orders" element={<Protected path="/orders"><Navbar /><Orders /></Protected>} />
           <Route path="/order-tracking" element={<Protected path="/order-tracking"><Navbar /><OrderTracking /></Protected>} />
           <Route path="/checkout" element={<Protected path="/checkout"><Navbar /><Checkout /></Protected>} />
@@ -182,6 +201,7 @@ function App() {
           <Route path="/favorites" element={<Protected path="/favorites"><Navbar /><BuyerHub favorites /></Protected>} />
         </Routes>
         </div>
+        </Inbox>
       </BrowserRouter>
     </SessionContext.Provider>
   )

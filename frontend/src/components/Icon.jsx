@@ -1,4 +1,7 @@
 const lines = {
+  Notifications: 'M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 21q2 2 4 0M12 2v1',
+  Profile: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+  Returns: 'M8 4 3 9l5 5M3 9h12a6 6 0 0 1 0 12h-4',
   Home: 'M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10',
   Marketplace: 'M3 10h18l-2-7H5zM5 10v11h14V10M9 21v-7h6v7M9 4l-1 6m7-6 1 6',
   'Mandi Prices': 'M4 20V11m6 9V6m6 14V9m5 11V3',

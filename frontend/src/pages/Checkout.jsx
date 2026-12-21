@@ -28,8 +28,8 @@ function Checkout() {
   const key = cartKey(user)
   const [cartItems, setCartItems] = useState(() => readCart(key))
   const [form, setForm] = useState({
-    fullName: '',
-    mobile: '',
+    fullName: user.name || '',
+    mobile: /^[6-9]\d{9}$/.test(user.phone) ? user.phone : '',
     address: '',
     city: '',
     pinCode: '',

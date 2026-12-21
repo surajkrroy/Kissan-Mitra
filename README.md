@@ -138,6 +138,14 @@ From backend, use `npm run db:check` in a separate terminal. It reads the config
 
 The local launcher selects its own URI. The network launcher rejects deployment configurations. Existing development configurations can omit KM_ENV. NODE_ENV=production without KM_ENV selects production. Run staging and production with npm start and separate host secrets. The configured database must match the target. Neither deployed environment automatically creates collections or builds indexes during startup. Existing data is never copied by these scripts.
 
+### Orders, notifications and profile
+
+Search My Orders by crop or order ID. The Returns filter includes all return decisions. Open Track Order for the recorded timeline and available actions.
+
+The in-app bell shows the latest 50 status changes visible to the signed-in account. It refreshes every minute while the tab is visible and when the inbox opens. Read markers stay in that browser, scoped to the account. No email, SMS or push service is required.
+
+The local launcher enables profile changes on port 5000. By default the network server and deployed sites show a read-only profile. When enabled, PATCH /api/v1/auth/me updates only the signed-in user's name, optional Indian mobile number and locality. A farmer's name and locality are visible on listings. Buyers can review prefilled contact fields before checkout. Previous order addresses stay unchanged.
+
 ### Database permission audit
 
 From backend, run `npm run db:permissions` using the configured MongoDB application identity. This is independent of the Kissan Mitra buyer, farmer and admin logins. The command requires TLS verification and reads [connectionStatus](https://www.mongodb.com/docs/manual/reference/command/connectionStatus/) with showPrivileges. It does not modify roles, read customer records, perform test writes or print account names, role names, hosts or URIs.
@@ -146,10 +154,12 @@ The baseline assumes pre-created collections and indexes. These privileges cover
 
 | Collection | Expected actions |
 | --- | --- |
-| users | find, insert, listIndexes |
+| users | find, insert, listIndexes, plus update only when profile editing is enabled |
 | products | find, insert, update, remove, listIndexes |
 | orders | find, insert, update, listIndexes |
 | testreceipts | find, insert, update, listIndexes |
+
+For optional network profile edits, the database owner must approve the additional collection-level update permission on users for that runtime. Set KM_PROFILE_EDITS=1 consistently in that server and its audit environment only after arranging the grant. The offline db:plan command reads this flag from the shell. The flag makes the audit require users.update and leaves migration grants unchanged. It does not assign Atlas roles. Without the flag, the original baseline applies.
 
 Exit 0 means the reported grants match the baseline. Exit 1 means the audit could not run. Exit 2 flags missing or broader permissions, unavailable metadata or a TLS issue. A built-in database-wide readWrite role may cover all required operations and still produce REVIEW. Extra schema permissions can be intentional for development bootstrap. Use a separate migration identity for deployment. Do not grant administrative privileges just to make the check work.
 

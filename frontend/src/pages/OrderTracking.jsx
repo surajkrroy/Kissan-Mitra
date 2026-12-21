@@ -1,22 +1,10 @@
+import { labels } from '../services/orderLabels'
 import Icon from '../components/Icon'
 import { useContext, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiRequest, SessionContext } from '../services/apiClient'
 
 const stages = ['placed', 'accepted', 'packed', 'shipped', 'delivered']
-const labels = {
-  placed: 'Order placed',
-  accepted: 'Accepted',
-  packed: 'Packed',
-  shipped: 'Shipped',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-  return_requested: 'Return requested',
-  return_approved: 'Return approved',
-  return_rejected: 'Return declined',
-  returned: 'Return received',
-}
-
 const price = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const complete = status => status === 'delivered' || status === 'cancelled'
 

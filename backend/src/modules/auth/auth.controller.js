@@ -15,6 +15,10 @@ function createToken(user) {
   );
 }
 
+function canEdit(req) {
+  return req.app.locals.profileEdits === true || process.env.KM_PROFILE_EDITS === "1";
+}
+
 function publicUser(user) {
   return {
     id: user._id,
@@ -99,6 +103,7 @@ exports.register = async (req, res, next) => {
       message: "Account created successfully",
       token,
       user: publicUser(user),
+      canEditProfile: canEdit(req),
     });
   } catch (error) {
     if (error.code === 11000) {
@@ -153,6 +158,7 @@ exports.login = async (req, res, next) => {
       message: "Login successful",
       token,
       user: publicUser(user),
+      canEditProfile: canEdit(req),
     });
   } catch (error) {
     next(error);
@@ -173,8 +179,42 @@ exports.getMe = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       user: publicUser(user),
+      canEditProfile: canEdit(req),
     });
   } catch (error) {
+    next(error);
+  }
+};
+
+exports.updateMe = async (req, res, next) => {
+  if (!canEdit(req)) {
+    return res.status(403).json({ message: "Profile editing is disabled on this server." });
+  }
+  const fields = Object.keys(req.body || {});
+  if (!fields.length || fields.some(key => !["name", "phone", "address"].includes(key) ||
+      typeof req.body[key] !== "string")) {
+    return res.status(422).json({ message: "Only name, phone and location can be updated." });
+  }
+  const changes = Object.fromEntries(fields.map(key => [key, req.body[key].trim()]));
+  if (changes.name !== undefined && (changes.name.length < 2 || changes.name.length > 80)) {
+    return res.status(422).json({ message: "Enter a name with 2 to 80 characters." });
+  }
+  if (changes.phone && !/^[6-9]\d{9}$/.test(changes.phone)) {
+    return res.status(422).json({ message: "Enter a 10-digit Indian mobile number or leave it blank." });
+  }
+  if (changes.address?.length > 300) {
+    return res.status(422).json({ message: "Location cannot exceed 300 characters." });
+  }
+  try {
+    const user = await User.findOneAndUpdate(
+      { _id: req.user.id, isActive: true },
+      { $set: changes },
+      { runValidators: true, returnDocument: "after" }
+    );
+    if (!user) return res.status(404).json({ message: "Active account not found." });
+    return res.set("Cache-Control", "private, no-store").json({ success: true, user: publicUser(user) });
+  } catch (error) {
+    if (error.code === 13) return res.status(503).json({ message: "This server cannot save profile changes." });
     next(error);
   }
 };

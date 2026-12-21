@@ -1,9 +1,11 @@
+import { InboxContext } from '../services/inbox'
 import { useContext } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { clearSession, SessionContext } from '../services/apiClient'
 import Icon from './Icon'
 
 export default function Navbar() {
+  const { unread } = useContext(InboxContext)
   const { user } = useContext(SessionContext)
   const { pathname, search } = useLocation()
   const farm = '/farmer/dashboard'
@@ -17,6 +19,7 @@ export default function Navbar() {
     [farm + '?view=add', 'Add crop', 'Leaf'],
     [farm + '?view=orders', 'Orders'])
   if (user && ['farmer', 'buyer'].includes(user.role)) links.push(['/samples', 'Samples', 'Leaf'])
+  if (user) links.push(['/notifications', 'Notifications'], ['/profile', 'Profile'])
   links.push(['/about', 'About'])
   return <header className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
     <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">
@@ -24,7 +27,7 @@ export default function Navbar() {
         <img src="/favicon.svg" alt="" className="size-8 sm:size-11" />
         <span className="tracking-tight sm:text-xl">Kissan Mitra<small className="hidden text-[11px] font-medium tracking-normal sm:block">Farmers directly to buyers</small></span>
       </Link>
-      {user && <form action="/marketplace" className="hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm md:flex md:w-2/5">
+      {user && <form action="/marketplace" className="hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm md:flex md:w-1/3 xl:w-2/5">
         <Icon name="Search" /><input name="q" maxLength={100} type="search" className="w-full" aria-label="Search marketplace" placeholder="Search crops or locations" />
       </form>}
       <nav aria-label="Main" className={'km-links ' + (user ? 'km-side' : 'km-public')}>
@@ -35,11 +38,18 @@ export default function Navbar() {
           {(user || label === 'Cart') && <Icon name={icon || label} />}{label}
         </NavLink>)}
       </nav>
-      <div className="flex items-center gap-3 text-sm">
+      <div className="flex items-center gap-1 text-sm sm:gap-3">
         {user ? <>
+          <Link to="/notifications" aria-label={'Notifications, ' + unread + ' unread'}
+            className="relative grid size-9 place-items-center rounded-full text-green-800 hover:bg-green-50">
+            <Icon name="Notifications" />
+            {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{unread}</span>}
+          </Link>
+          <Link to="/profile" aria-label="My profile" className="flex items-center gap-2 rounded-full hover:bg-green-50">
           <span className="grid size-9 place-items-center rounded-full bg-green-100 font-bold text-green-900">{user.name?.[0]?.toUpperCase()}</span>
-          <div className="hidden max-w-32 sm:block"><p className="truncate font-semibold">{user.name}</p><p className="text-xs capitalize text-green-800">{user.role}</p></div>
-          <button onClick={() => clearSession({ explicit: true })} className="km-button km-outline px-3 py-2">Logout</button>
+          <div className="hidden max-w-24 sm:block xl:max-w-32"><p className="truncate font-semibold">{user.name}</p><p className="text-xs capitalize text-green-800">{user.role}</p></div>
+          </Link>
+          <button onClick={() => clearSession({ explicit: true })} className="km-button km-outline px-2 py-2 sm:px-3">Logout</button>
         </> : <>
           <Link to="/login" className="font-semibold text-green-800 sm:rounded-xl sm:border sm:px-5 sm:py-3">Login</Link>
           <Link to="/register" className="km-button px-3 py-2 sm:px-5">Register</Link>

@@ -225,6 +225,33 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     data: single ? orders[0] : orders,
   });
 }));
+// Return only the event metadata needed by the in-app inbox.
+router.get("/notifications", allowRoles("buyer", "farmer", "admin"), asyncHandler(async (req, res) => {
+  const id = new mongoose.Types.ObjectId(req.user.id);
+  const farmer = req.user.role === "farmer";
+  const scope = farmer ? { "items.farmer": id } : req.user.role === "buyer" ? { buyer: id } : {};
+  const data = await Order.aggregate([
+    { $match: scope },
+    { $project: {
+      statusHistory: 1, sample: 1,
+      test: { $ne: [{ $ifNull: ["$testPaymentId", null] }, null] },
+      crops: { $map: {
+        input: farmer ? { $filter: { input: "$items", as: "item", cond: { $eq: ["$$item.farmer", id] } } } : "$items",
+        as: "item", in: "$$item.name"
+      } }
+    } },
+    { $unwind: { path: "$statusHistory", includeArrayIndex: "position" } },
+    { $match: { "statusHistory.at": { $type: "date" } } },
+    { $sort: { "statusHistory.at": -1, _id: -1, position: -1 } },
+    { $limit: 50 },
+    { $project: {
+      _id: 0, orderId: "$_id", status: "$statusHistory.status", at: "$statusHistory.at",
+      position: 1, crops: 1, sample: 1, test: 1
+    } }
+  ]);
+  res.set("Cache-Control", "private, no-store").json({ success: true, data });
+}));
+
 router.get("/mine", asyncHandler(async (req, res) => {
   let filter;
   if (req.user.role === "buyer") filter = { buyer: req.user.id };

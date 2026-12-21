@@ -33,7 +33,7 @@ export default function FarmerDashboard() {
   const view = params.get('view')
   if (view === 'orders') return <div className="min-h-screen bg-[#f4f8f6]">
     <Navbar />
-    <main className="km-container py-5"><OrderManager /></main>
+    <main className="km-container py-5"><OrderManager key={params.get('order')} initialSearch={params.get('order') || ''} /></main>
   </div>
   return <FarmWorkspace key={view === 'edit' ? 'listings' : view || 'overview'} />
 }

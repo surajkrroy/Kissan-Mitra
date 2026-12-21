@@ -13,14 +13,14 @@ const nextAction = {
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 
-export default function OrderManager({ onStockChange, admin = false, onUpdate, samples = false }) {
+export default function OrderManager({ onStockChange, admin = false, onUpdate, samples = false, initialSearch = '' }) {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [view, setView] = useState('All')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -89,11 +89,9 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
           Refresh
         </button>
       </div>
-      {admin && (
         <input type="search" aria-label="Search orders" placeholder="Order ID, buyer or crop"
           maxLength={80} value={search} onChange={event => setSearch(event.target.value)}
           className="mt-4 w-full rounded-lg border border-gray-300 bg-white px-4 py-2" />
-      )}
       <div className="my-4 flex flex-wrap gap-2">
         {['All', 'Open', 'Closed'].map((name, i) => (
           <button key={name} aria-pressed={view === name} onClick={() => setView(name)}
