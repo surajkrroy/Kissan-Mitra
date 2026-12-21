@@ -106,6 +106,26 @@ router.get(
       quantityKg: { $gt: 0 },
     };
 
+    const bounds = {};
+    for (const key of ["minPrice", "maxPrice", "minStock"]) {
+      const value = req.query[key];
+      if (value === undefined || value === "") continue;
+      if (typeof value !== "string" || !/^\d+(?:\.\d{1,2})?$/.test(value) ||
+          !Number.isFinite(Number(value))) {
+        return res.status(422).json({ success: false, message: "Invalid " + key });
+      }
+      bounds[key] = Number(value);
+    }
+    if (bounds.minPrice > bounds.maxPrice) {
+      return res.status(422).json({ success: false, message: "Maximum price must be at least the minimum price." });
+    }
+    if (bounds.minPrice !== undefined || bounds.maxPrice !== undefined) {
+      filter.pricePerKg = {};
+      if (bounds.minPrice !== undefined) filter.pricePerKg.$gte = bounds.minPrice;
+      if (bounds.maxPrice !== undefined) filter.pricePerKg.$lte = bounds.maxPrice;
+    }
+    if (bounds.minStock > 0) filter.quantityKg = { $gte: bounds.minStock };
+
     if (req.query.category) {
       filter.category = String(req.query.category).slice(0, 60);
     }

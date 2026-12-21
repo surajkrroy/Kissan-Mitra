@@ -1,164 +1,114 @@
-
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import CropCard from '../components/CropCard'
+import Icon from '../components/Icon'
 import { productApi } from '../services/apiClient'
 import { categories } from '../services/categories'
 
-function Marketplace() {
-  const [products, setProducts] = useState([])
+const fields = [['minPrice', 'Min ₹/kg'], ['maxPrice', 'Max ₹/kg'], ['minStock', 'Minimum stock (kg)']]
+const input = 'mt-2 block min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-normal'
+
+export default function Marketplace() {
   const [params, setParams] = useSearchParams()
-  const search = params.get('q') || ''
-  const location = params.get('location') || ''
-  const sort = params.get('sort') || ''
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const list = params.get('view') === 'list'
+  const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
+  const category = categories.includes(params.get('category')) ? params.get('category') : ''
+  const get = key => params.get(key) || ''
+  const query = new URLSearchParams({ page, sort: get('sort'), q: get('q').trim(), location: get('location').trim(), category })
+  for (const [key] of fields) if (get(key)) query.set(key, get(key))
+  const request = query.toString()
   function change(key, value) {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
     else next.delete(key)
-    setParams(next, { replace: true })
-    setPage(1)
+    if (key !== 'view' && key !== 'page') next.delete('page')
+    setParams(next, { replace: key !== 'page' })
   }
-  const selected = params.get('category')
-  const category = categories.includes(selected) ? selected : 'All'
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const [page, setPage] = useState(1)
-  const [pagination, setPagination] = useState({ pages: 0, total: 0 })
 
   useEffect(() => {
     let active = true
     const timer = setTimeout(async () => {
-      setLoading(true)
-      setError('')
       try {
-        const result = await productApi.list({
-          page, location, sort, q: search.trim(), ...(category === 'All' ? {} : { category }),
-        })
+        const response = await productApi.list(new URLSearchParams(request))
         if (!active) return
-        if (!Array.isArray(result?.data) || !Number.isInteger(result?.pagination?.pages)) {
-          throw new Error("Unable to load listings. Please try again.")
+        if (!Array.isArray(response?.data) || !Number.isInteger(response?.pagination?.pages)) {
+          throw new Error('Unable to load listings.')
         }
-        setProducts(result.data)
-        setPagination(result.pagination)
-        if (page > 1 && page > result.pagination.pages) setPage(1)
+        setError('')
+        setResult({ ...response, request })
       } catch (err) {
-        if (active) setError(err.message || 'Products load nahi ho sake.')
-      } finally {
-        if (active) setLoading(false)
+        if (active) setError({ request, message: err.message || 'Could not load listings.' })
       }
-    }, search ? 250 : 0)
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [page, category, search, location, sort])
+    }, 240)
+    return () => { active = false; clearTimeout(timer) }
+  }, [request, attempt])
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <section className="bg-green-50 text-green-950">
-        <div className="mx-auto max-w-7xl px-6 py-8">
-          <h1 className="text-3xl font-bold md:text-4xl">Marketplace</h1>
-          <p className="mt-3 text-base text-green-800">
-            Buy fresh crops directly from farmers.
-          </p>
+  const current = result?.request === request ? result : null
+  const issue = error?.request === request ? error.message : ''
+  const clear = () => setParams(list ? { view: 'list' } : {})
+  return <main className="min-h-screen bg-[#f5f9f7] text-green-950">
+    <div className="km-container py-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold">Fresh produce marketplace</h1>
+        <Link to="/mandi-prices" className="flex items-center gap-2 text-sm font-semibold text-green-700"><Icon name="Mandi Prices" />Compare mandi prices →</Link>
+      </div>
+      <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_245px]">
+        <div className="min-w-0">
+          <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
+            {[['q','Search crops','Search rice, wheat, tomato…'],['location','Farm location','Village or city']].map(([key,label,placeholder]) =>
+              <label key={key} className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
+                <Icon name={key === 'q' ? 'Search' : 'Location'} />
+                <input type="search" aria-label={label} placeholder={placeholder} value={get(key)} maxLength={key === 'q' ? 100 : 80}
+                  onChange={event => change(key, event.target.value)} className="min-w-0 flex-1 text-sm" />
+              </label>)}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {['', ...categories].map(name => <button key={name} aria-pressed={category === name}
+              onClick={() => change('category', name)}
+              className="flex items-center gap-2 rounded-full border border-green-900/10 bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">
+              {name ? <img className="size-6 rounded-full object-cover" src={'/crops/' + name.toLowerCase() + '.webp'} alt="" /> : <Icon name="Leaf" />}
+              {name || 'All crops'}</button>)}
+          </div>
         </div>
-      </section>
-
-      <section className="mx-auto max-w-7xl px-6 py-8">
-        <div className="grid gap-4 rounded-2xl bg-white p-6 shadow-sm md:grid-cols-4">
-          <div>
-            <label htmlFor="search" className="mb-2 block text-sm font-semibold">
-              Search Crops
-            </label>
-            <input id="search"
-              type="search" maxLength={100}
-              placeholder="Search rice, wheat, potato..."
-              value={search}
-              onChange={(e) => { change('q', e.target.value) }}
-              className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:ring-2 focus:ring-green-500"
-            />
+        <aside className="rounded-2xl border border-green-900/10 bg-white p-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <div className="flex justify-between gap-2"><h2 className="font-bold">Filters</h2><button onClick={clear} className="text-sm font-semibold text-green-700">Clear all</button></div>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-2">
+            {fields.map(([key,label]) => <label key={key} className={'text-xs font-semibold text-slate-600 ' + (key === 'minStock' ? 'col-span-2 sm:col-span-1 xl:col-span-2' : '')}>{label}
+              <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="Any" value={get(key)}
+                onChange={e => change(key, e.target.value)} className={input} /></label>)}
           </div>
-
-          <label className="font-semibold">Farm location
-            <input value={location} type="search" maxLength={80} placeholder="City or village" onChange={e => change('location', e.target.value)}
-              className="mt-2 block w-full rounded-lg border border-gray-300 px-4 py-3 font-normal" />
-          </label>
-          <div>
-            <label htmlFor="category" className="mb-2 block text-sm font-semibold">
-              Category
-            </label>
-            <select id="category"
-              value={category}
-              onChange={(e) => { change('category', e.target.value === 'All' ? '' : e.target.value) }}
-              className="w-full rounded-lg border border-gray-300 px-4 py-3"
-            >
-              <option value="All">All Categories</option>
-              {categories.map(name => <option key={name}>{name}</option>)}
-            </select>
-          </div>
-          <label className="font-semibold">Sort by
-            <select value={sort} onChange={e => change('sort', e.target.value)}
-              className="mt-2 block w-full rounded-lg border border-gray-300 px-4 py-3 font-normal">
-              <option value="">Newest first</option>
-              <option value="stock">Most stock</option>
-              <option value="price-low">Price · low to high</option>
-              <option value="price-high">Price · high to low</option>
+          <label className="mt-4 block text-xs font-semibold text-slate-600">Sort by
+            <select value={get('sort')} onChange={e => change('sort', e.target.value)} className={input}>
+              <option value="">Newest first</option><option value="stock">Most stock</option>
+              <option value="price-low">Price · low to high</option><option value="price-high">Price · high to low</option>
             </select>
           </label>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-7xl px-6 pb-16">
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold">Available Crops</h2>
-          <p className="mt-1 text-gray-500">
-            {pagination.total} crops available
-          </p>
-        </div>
-
-        {loading ? (
-          <p className="py-10 text-center">Products load ho rahe hain...</p>
-        ) : error ? (
-          <div className="rounded-xl bg-white p-8 text-center">
-            <p className="text-red-600">{error}</p>
+          <p className="mt-5 hidden rounded-xl bg-green-50 p-3 text-xs leading-relaxed text-green-900 xl:block">Compare farmer prices per kg. Divide the mandi price per quintal by 100 to get its price per kg.</p>
+        </aside>
+        <section className="min-w-0">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 aria-live="polite" className="text-sm font-semibold text-slate-600">{issue ? 'Check listings' : current ? current.pagination.total + ' listings' : 'Finding crops…'}</h2>
+            <div className="flex gap-1">{['Grid','List'].map(mode =>
+              <button key={mode} aria-pressed={list === (mode === 'List')} onClick={() => change('view', mode === 'Grid' ? '' : 'list')}
+                className="rounded-lg bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">{mode}</button>)}</div>
           </div>
-        ) : products.length > 0 ? (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map(product => <CropCard key={product._id} product={product} />)}
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-white p-12 text-center">
-            <h3 className="text-2xl font-bold">No crops found</h3>
-            <p className="mt-2 text-gray-500">
-              Active products nahi mile. Search ya category filter check karo.
-            </p>
-          </div>
-        )}
-        {!error && pagination.pages > 1 && (
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
-            <button disabled={loading || page === 1} onClick={() => setPage(page - 1)}
-              className="rounded-lg border px-4 py-2 text-green-800 disabled:opacity-40">Previous</button>
-            <span aria-live="polite">Page {page} of {pagination.pages}</span>
-            <button disabled={loading || page >= pagination.pages} onClick={() => setPage(page + 1)}
-              className="rounded-lg border px-4 py-2 text-green-800 disabled:opacity-40">Next</button>
-          </div>
-        )}
-      </section>
-
-      <footer className="bg-gray-900 py-8 text-white">
-        <div className="mx-auto max-w-7xl px-6 text-center">
-          <h2 className="text-xl font-bold text-green-400">Kissan Mitra</h2>
-          <p className="mt-2 text-gray-400">
-            Connecting farmers directly with buyers.
-          </p>
-          <p className="mt-5 text-sm text-gray-500">
-            © 2026 Kissan Mitra. All rights reserved.
-          </p>
-        </div>
-      </footer>
+          {issue ? <div role="alert" className="rounded-xl bg-white p-6">{issue} <button className="underline" onClick={() => { setError(''); setAttempt(n => n + 1) }}>Retry</button></div> :
+            current && (current.data.length ? <>
+              <div className={'grid gap-4 ' + (list ? '' : 'sm:grid-cols-2 lg:grid-cols-3')}>
+                {current.data.map(product => <CropCard key={product._id} product={product} list={list} />)}
+              </div>
+              <p className="mt-3 text-xs text-slate-600">Illustrative photos appear where a farmer photo is unavailable.</p>
+              {current.pagination.pages > 1 && <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-sm">
+                <button disabled={page === 1} onClick={() => change('page', page - 1)} className="km-button disabled:opacity-50">Previous</button>
+                Page {page} of {current.pagination.pages}
+                <button disabled={page >= current.pagination.pages} onClick={() => change('page', page + 1)} className="km-button disabled:opacity-50">Next</button>
+              </div>}
+            </> : <div className="rounded-xl bg-white p-8 text-center">No matching crops. <button className="underline" onClick={clear}>Reset filters</button></div>)}
+        </section>
+      </div>
     </div>
-  )
+  </main>
 }
-
-export default Marketplace

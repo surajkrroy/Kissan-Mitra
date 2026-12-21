@@ -175,7 +175,7 @@ test('order and inventory lifecycle', {
   const product = { name: 'Rice', pricePerKg: 20, quantityKg: 5, category: 'Grains', location: 'Ranchi' }
   const id = (await request('POST', 'products', farmer, product, 201)).data._id
   const path = 'products/' + id
-  await t.test('catalogue sorts all matching listings before pagination', async () => {
+  await t.test('catalogue sorts all matching listings before pagination', async t => {
     const collection = mongoose.model('Product').collection
     const rows = [[20, 8], [10, 2], [30, 4], [1, 100]].map(([pricePerKg, quantityKg], i) => ({
       ...product, name: 'Sort fixture ' + i, pricePerKg, quantityKg,
@@ -183,6 +183,17 @@ test('order and inventory lifecycle', {
     }))
     const { insertedIds } = await collection.insertMany(rows)
     try {
+      await t.test('price and stock bounds combine with search and visibility', async () => {
+        const prefix = 'products?q=Sort%20fixture&category=Grains&location=Ranchi&'
+        const matches = await request('GET', prefix + 'minPrice=20&maxPrice=30&minStock=8')
+        assert.equal(matches.pagination.total, 1)
+        assert.equal(matches.data[0].pricePerKg, 20)
+        assert.equal((await request('GET', prefix + 'maxPrice=1')).pagination.total, 0)
+        assert.equal((await request('GET', prefix + 'minStock=8.01')).pagination.total, 0)
+        for (const bad of ['minPrice=2&maxPrice=1', 'minStock=-1', 'maxPrice=NaN', 'minPrice=1&minPrice=2']) {
+          await request('GET', prefix + bad, null, undefined, 422)
+        }
+      })
       for (const [sort, page, expected] of [['stock', 1, 20], ['stock', 2, 30], ['price-low', 1, 10], ['price-high', 1, 30]]) {
         const result = await request('GET', 'products?q=Sort%20fixture&limit=1&page=' + page + '&sort=' + sort)
         assert.equal(result.pagination.total, 3)
