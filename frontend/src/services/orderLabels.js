@@ -3,6 +3,7 @@ export const labels = {
   accepted: 'Accepted',
   packed: 'Packed',
   shipped: 'Shipped',
+  tracking_updated: 'Delivery tracking updated',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
   return_requested: 'Return requested',

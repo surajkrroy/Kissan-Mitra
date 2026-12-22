@@ -1,3 +1,4 @@
+import MarketSetup from './components/MarketSetup'
 import { claimGuestCart } from './services/cart'
 
 import { useContext, useEffect, useState } from 'react'
@@ -100,18 +101,32 @@ function GuestOnly({ children }) {
 
 function AccountScope({ user, children }) {
   const inbox = useInbox(user?.id)
-  const area = useState(null)
   return <InboxContext.Provider value={inbox}>
-    <AreaContext.Provider value={area}>{children}</AreaContext.Provider>
+    {children}
   </InboxContext.Provider>
 }
 
 function App() {
+  const area = useState(null)
+  const [, setArea] = area
+  const [contact, setContact] = useState(null)
+  const [setup, setSetup] = useState(() => ['/', '/login', '/register', '/marketplace', '/buyer/dashboard'].includes(window.location.pathname)
+    && sessionStorage.getItem('km_setup_seen') !== '1')
+  function dismiss() {
+    sessionStorage.setItem('km_setup_seen', '1')
+    setSetup(false)
+  }
+  useEffect(() => {
+    if (!contact?.contact) return
+    const timer = setTimeout(() => setContact({ phone: contact.phone }), Math.max(0, contact.expires - Date.now()))
+    return () => clearTimeout(timer)
+  }, [contact])
   const [session, setSession] = useState(() => ({
     user: null, checking: !!localStorage.getItem('km_token'),
   }))
 
   function signIn({ token, user, canEditProfile }) {
+    if (user.role !== 'buyer') { setContact(null); setArea(null); setSetup(false) }
     claimGuestCart(user)
     localStorage.setItem('km_user', JSON.stringify(user))
     localStorage.setItem('km_token', token)
@@ -135,7 +150,7 @@ function App() {
       localStorage.removeItem('km_user')
     }
 
-    function logout() { setSession({ user: null }) }
+    function logout() { setContact(null); setArea(null); setSession({ user: null }) }
     function sync(event) {
       if (event.key !== 'km_token' && event.key !== null) return
       if (!localStorage.getItem('km_token')) window.location.replace('/login')
@@ -148,7 +163,7 @@ function App() {
       window.removeEventListener('km:logout', logout)
       window.removeEventListener('storage', sync)
     }
-  }, [])
+  }, [setArea])
 
   useEffect(() => {
     const token = session.token
@@ -176,8 +191,10 @@ function App() {
   if (session.checking) return <p role="status" className="p-8 text-center">Checking session…</p>
 
   return (
-    <SessionContext.Provider value={{ ...session, signIn, refreshProfile }}>
+    <SessionContext.Provider value={{ ...session, signIn, refreshProfile, contact, setContact, openSetup: () => setSetup(true) }}>
       <BrowserRouter>
+        <AreaContext.Provider value={area}>
+        {setup && !session.failed && (!session.user || session.user.role === 'buyer') && <MarketSetup dismiss={dismiss} />}
         <AccountScope key={session.user?.id || 'guest'} user={session.user}>
         <div className={session.user ? 'km-signed' : ''}>
         <Routes key={session.user?.id || 'guest'}>
@@ -205,6 +222,7 @@ function App() {
         </Routes>
         </div>
         </AccountScope>
+        </AreaContext.Provider>
       </BrowserRouter>
     </SessionContext.Provider>
   )

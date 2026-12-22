@@ -15,7 +15,8 @@ export default function Marketplace() {
     if (window.location.hash === '#nearby') document.getElementById('nearby')?.scrollIntoView()
   }, [])
   const [area, setArea] = useContext(AreaContext)
-  const [radius, setRadius] = useState(area?.radiusKm || 10)
+  const [selectedRadius, setRadius] = useState(10)
+  const radius = area?.radiusKm || selectedRadius
   const [reset, setReset] = useState(0)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')

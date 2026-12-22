@@ -3,8 +3,10 @@ const mongoose = require('mongoose')
 const Product = require('../catalogue/product.model')
 
 function enabled(env = process.env, db = mongoose.connection.name) {
-  return db === 'kisanmitra' && env.NODE_ENV !== 'production' &&
-    (!env.KM_ENV || env.KM_ENV === 'development') &&
+  const development = db === 'kisanmitra' && env.NODE_ENV !== 'production' &&
+    (!env.KM_ENV || env.KM_ENV === 'development')
+  const staging = db === 'kisanmitra_staging' && env.KM_ENV === 'staging' && env.NODE_ENV === 'production'
+  return (development || staging) &&
     /^rzp_test_[a-zA-Z0-9]+$/.test(env.RAZORPAY_TEST_KEY_ID || '') && !!env.RAZORPAY_TEST_KEY_SECRET?.trim()
 }
 

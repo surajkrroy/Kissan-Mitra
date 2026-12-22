@@ -683,6 +683,35 @@ test('order and inventory lifecycle', {
     assert.equal(await stock(), 5)
   })
 
+  await t.test('shipping preserves order ownership, validates updates and rejects stale edits', async () => {
+    const other = await register('shippingother', 'farmer')
+    const listing = (await request('POST', 'products', farmer, { ...product, quantityKg: 5 }, 201)).data
+    const id = (await request('POST', 'orders', buyer, {
+      attemptId: randomUUID(), deliveryAddress: 'Test address Ranchi',
+      items: [{ productId: listing._id, quantityKg: 1, expectedPricePerKg: listing.pricePerKg }],
+    }, 201)).data._id
+    const act = (token, status, shipment, expected = 200) =>
+      request('PATCH', 'orders/' + id + '/status', token, { status, shipment }, expected)
+    const shipment = { partner: 'Blue Dart', trackingId: 'TEST-451', revision: 0 }
+    await act(farmer, 'shipped', shipment, 409)
+    await act(farmer, 'accepted')
+    await act(farmer, 'packed')
+    await act(buyer, 'shipped', shipment, 403)
+    await act(other, 'shipped', shipment, 403)
+    await act(farmer, 'shipped', { ...shipment, trackingId: 'https://example.org' }, 422)
+    await act(farmer, 'shipped', shipment)
+    const fix = { ...shipment, revision: 1, trackingId: 'TEST-452' }
+    await act(farmer, 'shipped', fix)
+    await act(farmer, 'shipped', fix, 409)
+    const [row] = (await request('GET', 'orders/mine?orderId=' + id, buyer)).data
+    assert.equal(row.shipment.trackingId, fix.trackingId)
+    assert.equal(row.shipment.revision, 2)
+    assert.equal(row.statusHistory.at(-1).status, 'tracking_updated')
+    assert.deepEqual((await request('GET', 'orders/mine?orderId=' + id, other)).data, [])
+    await act(farmer, 'delivered')
+    await act(farmer, 'shipped', { ...fix, revision: 2 }, 409)
+  })
+
   await t.test('Razorpay test checkout binds the amount, verifies capture and tolerates retries', async t => {
     const gateway = require('../src/modules/orders/razorpayTest')
     const config = { RAZORPAY_TEST_KEY_ID: 'rzp_test_fixture', RAZORPAY_TEST_KEY_SECRET: randomUUID() }

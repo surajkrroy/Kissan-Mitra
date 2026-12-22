@@ -1,3 +1,4 @@
+import { Shipment } from '../components/Shipment'
 import { OrderReviewItem } from '../components/CustomerReviews'
 import { labels } from '../services/orderLabels'
 import Icon from '../components/Icon'
@@ -196,7 +197,9 @@ function TrackingDetails({ id }) {
                   </span>}
               </p>
             )}
+            <Shipment key={order.shipment?.revision} shipment={order.shipment} />
             <h3 className="mt-6 flex items-center gap-2 border-t border-green-900/10 pt-5 font-semibold"><Icon name="Location"/>Delivery address</h3>
+            {order.mobileVerified && <p className="text-xs font-semibold text-green-700">Delivery mobile verified by OTP</p>}
             <p className="mt-1 whitespace-pre-line text-gray-600">{order.deliveryAddress}</p>
           </section>
         </div>

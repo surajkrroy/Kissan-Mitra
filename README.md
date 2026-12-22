@@ -22,11 +22,23 @@ COD remains the default. To test requiring payment with UPI Lab running locally,
 
 For a separate development server configured for Razorpay Test Mode, set `KM_REQUIRE_PREPAYMENT=1` in that server's environment. New COD orders, COD-only samples and client-selected simulator approvals are blocked. If neither provider is available, checkout is blocked. Completed purchases can still be recovered with their original idempotency keys. Both providers are test-only. Leave this flag off in the Render staging Blueprint to exercise the COD flow. Production prepayment needs a live integration, reconciliation and refund handling.
 
-## Razorpay Test Mode on the network site
+## Mobile and location preferences
 
-Use a project test account configured for automatic capture. Add RAZORPAY_TEST_KEY_ID (rzp_test_ prefix) and RAZORPAY_TEST_KEY_SECRET to backend/.env only. Never commit or share credentials. Restart with `npm run both -- --upi-lab` in backend. On port 5001 open a new buyer checkout and choose **Online payment · Razorpay Test Mode**. Use dummy details and test instruments only. The local site retains its separate UPI Lab. Existing COD orders stay COD.
+On the first home, login, registration, marketplace or buyer dashboard visit in a tab, choose a delivery mobile number and an optional distance range. Skip and Escape discard the draft. Reopen **Mobile & location** on Home. Location is requested only after a click. The marketplace receives coordinates rounded to two decimals for nearby searches. A page reload clears the active area and phone preference. Checkout still keeps its normal draft in the tab for retries.
 
-The backend calculates INR paise from current product prices, binds one gateway order to a buyer checkout, verifies signed callbacks and checks capture with Razorpay. Only verified test payments create development orders and deduct stock. After a lost callback use **Retry same checkout** in the original tab to check the saved gateway order. **Check status** reads the app receipt only. If gateway order creation fails ambiguously before the checkout opens, close the attempt and start again.
+SMS is disabled by default. Without a provider the number only prefills checkout. To opt into Twilio Verify on a dedicated test service, set server secrets `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` and `KM_SMS_PROVIDER=twilio`. SMS can incur charges. Restrict provider destinations and set spending controls before enabling. Use only authorised test recipients. Never paste credentials or codes into project files or chat.
+
+The single-process service limits sends to 20 per hour globally and three per hour per mobile, with a one-minute cooldown and five checks per challenge. Restarts clear these limits and invalidate tokens. Use shared rate limits and storage before scaling. Codes go directly to the provider for checking. A successful check lets the server mark a matching delivery mobile as verified for orders placed in the next 30 minutes. This does not sign anyone in, change the profile, or approve a farmer.
+
+## Delivery tracking
+
+In Orders, farmers or admins can enter a partner name and tracking ID when shipping a packed order. Leave both blank for direct delivery. Details can be corrected while shipped. Buyers see the tracking ID under Order tracking and receive an in-app notification after corrections. Supported carrier names link to their official tracking pages where buyers can paste the ID. Other couriers are shown as text. Shipment progress comes from manual order updates.
+
+## Razorpay Test Mode on the network site and staging
+
+Use a project test account configured for automatic capture. Add RAZORPAY_TEST_KEY_ID (rzp_test_ prefix) and RAZORPAY_TEST_KEY_SECRET to the private backend/.env for network development. On Render Free, use the staging service environment settings for the two test keys and redeploy. Keep KM_REQUIRE_PREPAYMENT off for COD. Without both keys, Razorpay stays disabled. Never commit or share credentials. Restart with `npm run both -- --upi-lab` in backend. On port 5001 open a new buyer checkout and choose **Online payment · Razorpay Test Mode**. Use dummy details and test instruments only. The local site retains its separate UPI Lab. Existing COD orders stay COD.
+
+The backend calculates INR paise from current product prices, binds one gateway order to a buyer checkout, verifies signed callbacks and checks capture with Razorpay. Only verified test payments create Razorpay test orders and deduct stock. After a lost callback use **Retry same checkout** in the original tab to check the saved gateway order. **Check status** reads the app receipt only. If gateway order creation fails ambiguously before the checkout opens, close the attempt and start again.
 
 Test mode does not move real money. There is no inventory reservation, webhook reconciliation or automatic Razorpay refund. If a payment succeeds but inventory changes or a checkout closes, review the unmatched test payment in the test dashboard. Do not enable live payments with this workflow.
 
@@ -138,7 +150,7 @@ Start with `npm --prefix backend start`. Use /api/health for readiness. Expect H
 
 The root render.yaml defines one free Node web service for the React build and Express API. Deployments from main are manual. The host supplies RENDER_EXTERNAL_URL unless CLIENT_URL overrides it. JWT_SECRET is generated by the host. Keep MONGO_URI in the host secret settings, scoped to km_app_staging on kisanmitra_staging. Never supply migration credentials to the web service. Check host connectivity to Atlas before testing.
 
-The staging banner and noindex header identify the test environment. They do not restrict access. Use dummy data only. Keep payment credentials and local simulators disabled.
+The staging banner and noindex header identify the test environment. They do not restrict access. Use dummy data only. Keep live payment credentials and local simulators disabled. Staging accepts only Razorpay test keys.
 
 After deployment, replace the example origin and run from the repository root.
 

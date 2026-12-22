@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useContext, useEffect, useState } from 'react'
 import { apiRequest, SessionContext } from '../services/apiClient'
 import { categories } from '../services/categories'
@@ -6,7 +6,8 @@ import Icon from '../components/Icon'
 import { TopProducts, MandiBoard } from '../components/MarketHighlights'
 
 export default function Home() {
-  const { user } = useContext(SessionContext)
+  const { user, openSetup } = useContext(SessionContext)
+  const navigate = useNavigate()
   const [listings, setListings] = useState(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -25,7 +26,10 @@ export default function Home() {
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.15em] text-green-700"><Icon name="Leaf" />Direct from Indian farms</p>
           <h1 className="mt-4 text-4xl leading-[1.08] font-bold tracking-tight text-green-950 sm:text-5xl lg:text-6xl">Fresh crops, <br /><span className="text-green-700">straight from farmers.</span></h1>
           <p className="mt-4 max-w-md text-sm text-green-950 sm:text-base">Compare mandi prices and buy directly from growers.</p>
-          <form role="search" action="/marketplace" className="km-search">
+          <form role="search" className="km-search" onSubmit={e => {
+            e.preventDefault()
+            navigate('/marketplace?' + new URLSearchParams(new FormData(e.currentTarget)))
+          }}>
             <label><Icon name="Search" /><input name="q" aria-label="Search crops" type="search" maxLength={100} placeholder="Search rice, tomato, wheat…" /></label>
             <label><Icon name="Location" /><input name="location" maxLength={80} aria-label="Farm location" placeholder="Farm location" /></label>
             <button className="km-button">Search</button>
@@ -33,6 +37,7 @@ export default function Home() {
           <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-semibold text-green-900">
             <Link to="/marketplace" className="km-button">Browse crops →</Link>
             <Link to="/marketplace#nearby" className="km-button km-outline bg-white/80"><Icon name="Location" />Nearby crops</Link>
+            {(!user || user.role === 'buyer') && <button onClick={openSetup} className="flex min-h-11 items-center gap-2 underline underline-offset-4"><Icon name="Mobile"/>Mobile &amp; location</button>}
             {(!user || user.role === 'farmer') && <Link to={user ? '/farmer/dashboard' : '/register?role=farmer'} className="km-button km-outline bg-white/80">Sell Your Crops</Link>}
           </div>
         </div>

@@ -24,12 +24,12 @@ function finish(key, name, attempt) {
 }
 
 function Checkout() {
-  const { user } = useContext(SessionContext)
+  const { user, contact } = useContext(SessionContext)
   const key = cartKey(user)
   const [cartItems, setCartItems] = useState(() => readCart(key))
   const [form, setForm] = useState({
     fullName: user.name || '',
-    mobile: /^[6-9]\d{9}$/.test(user.phone) ? user.phone : '',
+    mobile: contact?.phone || (/^[6-9]\d{9}$/.test(user.phone) ? user.phone : ''),
     address: '',
     city: '',
     pinCode: '',
@@ -187,6 +187,7 @@ function Checkout() {
     const payment = ['cod', 'upi-lab', 'razorpay-test'].includes(method)
       ? { paymentMethod: method } : { paymentMethod: 'simulator', scenario: method }
     const data = { items, deliveryAddress, ...payment }
+    if (contact?.contact && form.mobile.trim() === contact.phone) data.contact = contact.contact
     setLoading(true)
     try {
       const reserve = () => {
@@ -316,7 +317,7 @@ function Checkout() {
 
                     <div>
                       <label htmlFor="mobile" className="block text-sm font-semibold text-gray-700 mb-2">
-                        Mobile Number
+                        Mobile Number {contact?.contact && contact.phone === form.mobile && <span className="text-green-700"> · OTP confirmed</span>}
                       </label>
                       <input
                         id="mobile"
@@ -411,7 +412,7 @@ function Checkout() {
                       <input type="radio" name="method" className="mt-1" checked={method === 'razorpay-test'}
                         disabled={loading} onChange={() => { setMethod('razorpay-test'); setError('') }} />
                       <span><strong>Online payment · Razorpay Test Mode</strong><br />
-                        Use test details only. No real money moves. A successful test creates orders and reduces development stock.
+                        Use test details only. No real money moves. A successful test creates orders and reduces test inventory.
                       </span>
                     </label>
                   )}

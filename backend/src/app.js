@@ -53,6 +53,7 @@ app.get(["/api/health", "/api/v1/health"], (_req, res) => {
     success: connected, api: "ok", ...(staging && { environment: "staging" }), database: connected ? "connected" : "disconnected",
   });
 });
+app.use("/api/v1/mobile", require("./modules/auth/mobile").router);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/mandi-prices", rateLimit({ windowMs: 60000, limit: 30, message: { message: "Please retry in a minute." } }), require("./modules/mandi/mandi.routes"));
 app.use("/api/v1/products", catalogueRoutes);

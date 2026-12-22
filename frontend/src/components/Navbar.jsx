@@ -1,6 +1,6 @@
 import { InboxContext } from '../services/inbox'
 import { useContext } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { clearSession, SessionContext } from '../services/apiClient'
 import Icon from './Icon'
 
@@ -8,6 +8,7 @@ export default function Navbar() {
   const { unread } = useContext(InboxContext)
   const { user } = useContext(SessionContext)
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const farm = '/farmer/dashboard'
   const links = [['/', 'Home'], ['/marketplace', 'Marketplace'], ['/mandi-prices', 'Mandi Prices']]
   if (!user || user.role === 'buyer') links.push(['/cart', 'Cart'])
@@ -27,7 +28,10 @@ export default function Navbar() {
         <img src="/favicon.svg" alt="" className="size-8 sm:size-11" />
         <span className="tracking-tight sm:text-xl">Kissan Mitra<small className="hidden text-[11px] font-medium tracking-normal sm:block">Farmers directly to buyers</small></span>
       </Link>
-      {user && <form action="/marketplace" className="hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm md:flex md:w-1/3 xl:w-2/5">
+      {user && <form onSubmit={e => {
+        e.preventDefault()
+        navigate('/marketplace?' + new URLSearchParams(new FormData(e.currentTarget)))
+      }} className="hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm md:flex md:w-1/3 xl:w-2/5">
         <Icon name="Search" /><input name="q" maxLength={100} type="search" className="w-full" aria-label="Search marketplace" placeholder="Search crops or locations" />
       </form>}
       <nav aria-label="Main" className={'km-links ' + (user ? 'km-side' : 'km-public')}>

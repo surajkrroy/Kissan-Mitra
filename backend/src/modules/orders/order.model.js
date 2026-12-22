@@ -27,6 +27,16 @@ const orderSchema = new mongoose.Schema({
   razorpayTestPayment: { type: String, immutable: true },
   labTransaction: { type: String, immutable: true },
   testPaymentId: { type: String, immutable: true },
+  mobileVerified: { type: Boolean, immutable: true },
+  shipment: {
+    type: new mongoose.Schema({
+      partner: { type: String, required: true, maxlength: 60 },
+      trackingId: { type: String, required: true, maxlength: 48 },
+      updatedAt: { type: Date, required: true },
+      revision: { type: Number, required: true, min: 1 },
+    }, { _id: false }),
+    default: undefined,
+  },
   deliveryAddress: { type: String, required: true, trim: true, maxlength: 500 },
   status: { type: String, enum: ["placed", "accepted", "packed", "shipped", "delivered", "cancelled"], default: "placed", index: true },
   returnStatus: { type: String, enum: ["return_requested", "return_approved", "return_rejected", "returned"] },

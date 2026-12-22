@@ -8,6 +8,7 @@ const Order = require("./order.model");
 const verifyLabPayment = require("./upiLab");
 const { createHash } = require("node:crypto");
 const razorpay = require("./razorpayTest");
+const { verifiedContact } = require("../auth/mobile");
 const customerReviews = require("./customerReviews");
 const requirePrepayment = req => req.app.locals.requirePrepayment === true || process.env.KM_REQUIRE_PREPAYMENT === "1";
 router.use(authenticate);
@@ -217,6 +218,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
         ...(online && { razorpayTestPayment: paid.id }),
         items,
         totalAmount: totalFor(items),
+        ...(verifiedContact(req.body.contact, deliveryAddress.trim()) && { mobileVerified: true }),
         deliveryAddress: deliveryAddress.trim(),
         statusHistory: [{ status: "placed", by: req.user.id }],
       }));
@@ -307,6 +309,32 @@ router.patch("/:id/status", allowRoles("buyer", "farmer", "admin"), asyncHandler
       !order.items.every(item => String(item.farmer) === req.user.id)) {
     return res.status(403).json({ success: false, message: "You can manage only orders entirely from your farm" });
   }
+  // The original shipment and status commit together. Later corrections use a
+  // revision so a stale tab cannot silently overwrite another dispatch update.
+  let shipment;
+  if (req.body.shipment !== undefined) {
+    const { partner, trackingId, revision } = req.body.shipment || {};
+    if (nextStatus !== "shipped" || !["packed", "shipped"].includes(order.status)) {
+      return res.status(409).json({ message: "Tracking can only be added at dispatch or while in transit." });
+    }
+    if (typeof partner !== "string" || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} &().'-]{1,59}$/u.test(partner.trim()) ||
+        typeof trackingId !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{2,47}$/.test(trackingId.trim())) {
+      return res.status(422).json({ message: "Enter a partner name and a 3–48 character tracking ID using letters, numbers, - or _." });
+    }
+    if (revision !== (order.shipment?.revision || 0)) {
+      return res.status(409).json({ message: "Shipment changed. Refresh before editing." });
+    }
+    shipment = { partner: partner.trim(), trackingId: trackingId.trim(), revision: revision + 1, updatedAt: new Date() };
+    if (order.status === "shipped") {
+      const updated = await Order.findOneAndUpdate(
+        { _id: order._id, status: "shipped", "shipment.revision": revision || null },
+        { $set: { shipment }, $push: { statusHistory: { status: "tracking_updated", by: req.user.id, at: shipment.updatedAt } } },
+        { returnDocument: "after", runValidators: true }
+      );
+      if (!updated) return res.status(409).json({ message: "Refresh to see the latest shipment." });
+      return res.json({ success: true, data: updated });
+    }
+  }
   // Keep delivery history intact. A returned crop needs inspection before resale.
   if (["return_requested", "return_approved", "return_rejected", "returned"].includes(nextStatus)) {
     if (buyer !== (nextStatus === "return_requested")) {
@@ -342,7 +370,7 @@ router.patch("/:id/status", allowRoles("buyer", "farmer", "admin"), asyncHandler
       const updatedOrder = await Order.findOneAndUpdate(
         { _id: order._id, status: originalStatus },
         {
-          $set: { status: nextStatus, ...(refundId && { labRefund: "pending" }) },
+          $set: { status: nextStatus, ...(shipment && { shipment }), ...(refundId && { labRefund: "pending" }) },
           $push: {
             statusHistory: {
               status: nextStatus,

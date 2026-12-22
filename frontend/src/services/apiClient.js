@@ -92,9 +92,9 @@ export const orderApi = {
 
   mine: () => apiRequest('/orders/mine'),
 
-  updateStatus: (id, status) =>
+  updateStatus: (id, status, shipment) =>
     apiRequest(`/orders/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, shipment }),
     }),
 }

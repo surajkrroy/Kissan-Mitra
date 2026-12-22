@@ -1,3 +1,4 @@
+import { Shipment, ShipmentEditor } from './Shipment'
 import { OrderReviewItem } from './CustomerReviews'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -40,7 +41,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
     setReload(value => value + 1)
   }
 
-  async function update(order, status) {
+  async function update(order, status, shipment) {
     const id = order._id
     const label = '#' + id.slice(-6)
     if (status === 'cancelled' &&
@@ -52,9 +53,9 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
     setError('')
     setMessage('')
     try {
-      const { data } = await orderApi.updateStatus(id, status)
+      const { data } = await orderApi.updateStatus(id, status, shipment)
       setOrders(current => current.map(row => row._id === id
-        ? { ...row, status: data.status, returnStatus: data.returnStatus, statusHistory: data.statusHistory }
+        ? { ...row, shipment: data.shipment, status: data.status, returnStatus: data.returnStatus, statusHistory: data.statusHistory }
         : row))
       setMessage('Order ' + label + ' ' + (data.returnStatus || data.status).replaceAll('_', ' ') + '.')
       onUpdate?.()
@@ -151,11 +152,16 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
               )}
               <p className="font-bold">{readOnly ? 'Your subtotal' : 'Total'} {money.format(order.totalAmount)}</p>
               <p className="mt-2 text-sm text-gray-700">Delivery · {order.deliveryAddress}</p>
+              {order.mobileVerified && <p className="text-xs font-semibold text-green-700">Delivery mobile verified by OTP</p>}
+              <Shipment key={order.shipment?.revision} shipment={order.shipment} />
+              {!readOnly && ['packed','shipped'].includes(order.status) && <ShipmentEditor
+                key={order.status + (order.shipment?.revision || 0)} order={order} busy={!!busy}
+                onSave={shipment => update(order, 'shipped', shipment)} />}
               {admin && <Link to={'/order-tracking?id=' + order._id}
                 className="mt-3 inline-block font-semibold text-green-800 underline">View timeline</Link>}
               {order.returnStatus && <p className="mt-3 break-words text-sm">Reason · {order.returnReason}. Refund and restocking are separate.</p>}
               {readOnly ? <p className="mt-3 text-sm text-amber-900">Mixed order · Only an admin can change its status.</p>
-                : action && (
+                : action && order.status !== 'packed' && (
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button disabled={!!busy} onClick={() => update(order, action[0])}
                       className="rounded-lg bg-green-700 px-4 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
