@@ -30,7 +30,8 @@ test('orders require login and unknown API routes return JSON', async t => {
 // Always run against a new local replica set. Never use the developer's MONGO_URI.
 test('order and inventory lifecycle', {
   skip: !process.env.MONGOD_BIN && 'Set MONGOD_BIN to run the replica set integration suite',
-  timeout: 90000,
+  // Includes replica startup, backup/restore, authentication and all order scenarios.
+  timeout: 240000,
 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'km-test-'))
   const replica = 'km' + randomUUID().replaceAll('-', '')
@@ -286,6 +287,33 @@ test('order and inventory lifecycle', {
     assert.deepEqual(Object.keys(directory.data[0]).sort(), ['_id', 'createdAt', 'isActive', 'name', 'role'])
     await request('GET', 'admin/accounts?filter=unknown', staff, undefined, 400)
     await request('GET', 'admin/listings?page=0', staff, undefined, 400)
+  })
+  await t.test('staging allows early review without hiding existing crops and previews enforcement', async t => {
+    const saved = { KM_ENV: process.env.KM_ENV, KM_FARMER_VERIFICATION: process.env.KM_FARMER_VERIFICATION }
+    t.after(async () => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+      await mongoose.model('User').updateOne({ email: 'farmer@example.test' }, { $unset: { verification: 1 } })
+    })
+    process.env.KM_ENV = 'staging'
+    process.env.KM_FARMER_VERIFICATION = 'review'
+    const queue = 'admin/farmer-verifications'
+    assert.equal((await request('GET', 'auth/me', farmer)).user.verification.enforced, false)
+    const before = await request('GET', queue, staff)
+    assert.deepEqual(before.impact, { total: 1, eligible: 0 })
+    assert.equal(before.enforced, false)
+    await request('POST', 'auth/farmer-verification', farmer, { confirm: true }, 201)
+    const current = await request('GET', queue, staff)
+    const row = current.data[0]
+    assert.equal((await request('GET', 'products')).pagination.total, 1)
+    await request('GET', path)
+    await request('PATCH', queue + '/' + row._id + '/' + row.verification._id, staff, { decision: 'approved', checked: true })
+    assert.deepEqual((await request('GET', queue, staff)).impact, { total: 1, eligible: 1 })
+    process.env.KM_FARMER_VERIFICATION = '1'
+    assert.equal((await request('GET', queue, staff)).enforced, true)
+    await request('GET', path)
   })
   await t.test('manual verification gates public listings and checkout, including stale carts', async t => {
     const User = mongoose.model('User')

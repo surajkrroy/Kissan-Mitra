@@ -2,24 +2,26 @@ const { Types } = require('mongoose')
 const User = require('./user.model')
 const asyncHandler = require('../../utils/asyncHandler')
 
-const enabled = req => req.app.locals.farmerVerification === true || process.env.KM_FARMER_VERIFICATION === '1'
+const enforced = req => req.app.locals.farmerVerification === true || process.env.KM_FARMER_VERIFICATION === '1'
+const enabled = req => enforced(req) || (process.env.KM_ENV === 'staging' && process.env.KM_FARMER_VERIFICATION === 'review')
 const approved = { role: 'farmer', isActive: true, 'verification.status': 'approved' }
 const reasons = ['name_mismatch', 'farm_unconfirmed', 'check_incomplete']
 
 async function publicScope(req) {
-  if (!enabled(req)) return {}
+  if (!enforced(req)) return {}
   const farmers = await User.find(approved).select('_id').lean()
   return { farmer: { $in: farmers.map(row => row._id) } }
 }
 
 async function canList(req, farmerId, session = null) {
-  return !enabled(req) || !!(await User.exists({ ...approved, _id: farmerId }).session(session))
+  return !enforced(req) || !!(await User.exists({ ...approved, _id: farmerId }).session(session))
 }
 
 function summary(req, user) {
   if (!enabled(req) || user.role !== 'farmer') return undefined
   const record = user.verification
   return {
+    enforced: enforced(req),
     status: record?.status || 'unsubmitted',
     reference: record?._id.toString().slice(-8).toUpperCase(),
     submittedAt: record?.submittedAt,
@@ -47,6 +49,17 @@ const submit = asyncHandler(async (req, res) => {
   res.status(201).json({ verification: summary(req, user) })
 })
 
+async function listingImpact(db) {
+  const ids = await db.collection('users').find(approved, { projection: { _id: 1 } }).toArray()
+  const filter = { status: 'active', quantityKg: { $gt: 0 } }
+  const [counts] = await db.collection('products').aggregate([
+    { $match: filter },
+    { $group: { _id: null, total: { $sum: 1 },
+      eligible: { $sum: { $cond: [{ $in: ['$farmer', ids.map(row => row._id)] }, 1, 0] } } } },
+  ]).toArray()
+  return { total: counts?.total || 0, eligible: counts?.eligible || 0 }
+}
+
 const queue = asyncHandler(async (req, res) => {
   const page = Number(req.query.page || 1)
   if (!Number.isInteger(page) || page < 1 || page > 1000000) return res.status(400).json({ message: 'Invalid page.' })
@@ -56,7 +69,8 @@ const queue = asyncHandler(async (req, res) => {
       .sort({ 'verification.submittedAt': 1, _id: 1 }).skip((page - 1) * 12).limit(12).lean(),
     User.countDocuments(filter),
   ])
-  res.json({ data, total, pages: Math.ceil(total / 12) })
+  const impact = await listingImpact(User.db.db)
+  res.json({ data, total, pages: Math.ceil(total / 12), enforced: enforced(req), impact })
 })
 
 const decide = asyncHandler(async (req, res) => {
@@ -79,4 +93,4 @@ const decide = asyncHandler(async (req, res) => {
   res.json({ status: decision })
 })
 
-module.exports = { enabled, publicScope, canList, summary, available, submit, queue, decide }
+module.exports = { enabled, enforced, listingImpact, publicScope, canList, summary, available, submit, queue, decide }

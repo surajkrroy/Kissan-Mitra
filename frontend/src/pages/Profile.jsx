@@ -80,7 +80,7 @@ export default function Profile() {
           {user.role === 'buyer' && <p className="mt-3 text-sm text-slate-600">Checkout uses your name and valid mobile number. Existing delivery addresses stay unchanged.</p>}
           {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
           {dirty && ['approved', 'pending'].includes(user.verification?.status) &&
-            <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Saving these changes resets verification. Your listings will stay off the marketplace until approved again.</p>}
+            <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Saving these changes resets verification.{user.verification.enforced !== false && ' Your listings will stay off the marketplace until approved again.'}</p>}
           {saved && <p role="status" className="mt-4 text-green-700">Profile saved.</p>}
           {canEditProfile && <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
             <button type="button" disabled={busy || !dirty} onClick={() => update(values)} className="km-button km-outline disabled:opacity-50">Discard</button>

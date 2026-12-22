@@ -83,3 +83,20 @@ test('profile edits and farmer reviews each require updates on users', t => {
   assert.deepEqual(assess(auth(baseline), database).missing, ['users.update'])
   assert.deepEqual(assess(auth(updates), database).review, [])
 })
+
+test('review-only grant is scoped to staging', t => {
+  const saved = { KM_ENV: process.env.KM_ENV, KM_PROFILE_EDITS: process.env.KM_PROFILE_EDITS,
+    KM_FARMER_VERIFICATION: process.env.KM_FARMER_VERIFICATION }
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  process.env.KM_PROFILE_EDITS = '0'
+  process.env.KM_FARMER_VERIFICATION = 'review'
+  process.env.KM_ENV = 'staging'
+  assert.deepEqual(assess(auth(baseline), database).missing, ['users.update'])
+  process.env.KM_ENV = 'development'
+  assert.deepEqual(assess(auth(baseline), database).missing, [])
+})

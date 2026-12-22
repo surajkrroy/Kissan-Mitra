@@ -46,6 +46,17 @@ The database owner can run `npm run admin -- --check` from the backend folder to
 
 The command never promotes existing accounts and stops if any admin already exists, including an inactive admin. It reserves one bootstrap document ID so concurrent setup attempts cannot insert two accounts. No HTTP registration route is added. Use the normal login screen to verify the dashboard.
 
+### Staging admin and farmer review rollout
+
+Run `npm --prefix backend run admin:staging` from the project root in a private development terminal. Append `-- --check` for read-only counts. Only the verified Atlas host is taken from the development configuration. Enter the password for `km_app_staging` at the hidden prompt. The command verifies the staging database, identity and grants and reports how many in-stock listings meet the approval rule. It does not save the Atlas password or change the local configuration.
+
+If there is no admin, the interactive command offers to create the first one in `kisanmitra_staging`. Use a separate unused email and an independent password for the web login. Check the database and email before typing `CREATE`. Sign in on the staging site to verify access. No migration password is needed.
+
+1. Deploy the code with verification off first. Confirm an active staging admin exists.
+2. Coordinate the Atlas grant and Render setting with the owner. The only additional action needed is `update` on `kisanmitra_staging.users` for the staging runtime role. Startup enforces exact grants, so an unmatched change can prevent a restart. Do not change development or migration roles.
+3. Set `KM_FARMER_VERIFICATION=review` on the staging service and deploy. Staging requires an active admin to start in either review mode. In review-only mode, farmers can submit requests and admins can check them while current listing and checkout rules stay in effect.
+4. In Farmer reviews, check how many listings would be hidden. Complete independent checks before approving. Switch to `KM_FARMER_VERIFICATION=1` only when ready, then verify the catalogue and checkout again. To pause enforcement, return to `review` with the same grants. To fully disable reviews, coordinate removal of the extra grant if profile edits are also off.
+
 ## Run local and network sites together
 
 Install dependencies in backend and frontend first. Stop any Kissan Mitra API already using port 5000. From backend run `npm run both -- --admin` to set up the **local** admin interactively. After initial setup use `npm run both`. A temporary frontend build is served from both Express processes, so you do not need to start Vite separately. Restart the command after frontend source edits.

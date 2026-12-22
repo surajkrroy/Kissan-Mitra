@@ -70,7 +70,7 @@ function FarmWorkspace() {
     }
   }
 
-  const needsApproval = user.verification && user.verification.status !== 'approved'
+  const needsApproval = user.verification && user.verification.enforced !== false && user.verification.status !== 'approved'
   const adding = view === 'add'
   useEffect(() => {
     if (adding) return

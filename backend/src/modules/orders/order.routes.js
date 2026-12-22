@@ -160,7 +160,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   }
   // Only the opaque attempt key and integer paise go to the local lab.
   const labKey = lab && createHash("sha256").update(receiptId).digest("hex");
-  if (online && review.enabled(req) && !await Receipt.exists({ _id: receiptId, "orders.0": { $exists: true } })) {
+  if (online && review.enforced(req) && !await Receipt.exists({ _id: receiptId, "orders.0": { $exists: true } })) {
     const count = await Product.countDocuments({ _id: { $in: [...normalized.keys()] }, ...await review.publicScope(req) });
     if (count !== normalized.size) return res.status(409).json({ message: "A listing is unavailable. Review your cart." });
   }

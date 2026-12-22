@@ -41,6 +41,10 @@ async function main() {
   await mongoose.connect(process.env.MONGO_URI, {
     autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 10000,
   })
+  await setupAdmin(process.argv.includes('--check'))
+}
+
+async function setupAdmin(checkOnly) {
   stage = 'read admin count'
   const db = mongoose.connection.name
   const { total, active } = await adminStatus()
@@ -49,9 +53,9 @@ async function main() {
     console.log(active ? 'Use the existing admin login.' : 'Existing admins are inactive. Contact the project owner.')
     return
   }
-  if (process.argv.includes('--check')) return
+  if (checkOnly) return
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    console.log('Interactive terminal required. Run node scripts/admin.js directly in PowerShell.')
+    console.log('Interactive terminal required. Run this command in PowerShell.')
     return
   }
   console.log('Setup ready. Type the new admin name below, then press Enter.')
@@ -112,4 +116,4 @@ if (require.main === module) {
   }).finally(() => mongoose.disconnect())
 }
 
-module.exports = { adminStatus, createAdmin }
+module.exports = { adminStatus, createAdmin, setupAdmin }

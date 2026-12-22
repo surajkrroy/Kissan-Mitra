@@ -60,6 +60,7 @@ export function FarmerReview({ profile = false, dirty = false }) {
     </div>
     <p className="mt-3 text-sm text-slate-600">
       {status === 'approved' ? 'An admin approved your profile. You can publish crops.'
+        : review.enforced === false ? 'Staging review is open. You can continue selling while the admin checks requests. Approval will be required once enforcement starts.'
         : status === 'pending' ? 'An admin needs to check your identity and farming activity before your listings can go live.'
           : 'Request admin approval to publish and sell crops. You can still manage existing orders.'}
     </p>
@@ -159,6 +160,11 @@ export function ReviewQueue({ onUpdate }) {
       <button className="km-button km-outline" disabled={busy} onClick={() => { setMessage(''); reload() }}>Refresh queue</button>
     </header>
     <p className="my-4 text-sm text-slate-600">Match the request reference with the farmer. A reference alone cannot establish identity. Approve only after an independent check.</p>
+    {result?.impact && <p className="mb-4 rounded-xl bg-green-50 p-4 text-sm">
+      <strong>{result.enforced ? 'Approval required' : 'Review only · Sales remain open'}</strong>
+      <span className="mt-1 block">{result.impact.eligible} of {result.impact.total} in-stock listings meet the approval rule.
+        {!result.enforced && ' Enabling enforcement would hide ' + (result.impact.total - result.impact.eligible) + '.'}</span>
+    </p>}
     {message && <p role="status" className="mb-4 rounded-xl bg-green-50 p-4 wrap-anywhere">{message}</p>}
     {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
     {!error && !result && <p>Loading requests…</p>}
