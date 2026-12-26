@@ -45,6 +45,10 @@ export default function CropCard({ product, list = false }) {
     <div className="min-w-0 p-3">
       <h3 className={'truncate text-lg font-bold ' + (list ? 'pr-10' : '')}>{product.name}</h3>
       <p className="mt-1 truncate text-sm text-slate-600">{product.location} · {product.farmer?.name || 'Farmer'}</p>
+      <p className="mt-2 text-xs font-medium text-green-800">
+        {product.paymentMode==='online'?'Online only':product.paymentMode==='cod'?'COD only':'COD or online'}
+        {product.delivery && ' · '+product.delivery.rangeKm+' km limit · from '+product.delivery.minimumKg+' kg'}
+      </p>
       {Number.isFinite(product.distanceKm) && <p className="mt-2 flex items-center gap-1 text-sm font-semibold text-green-800">
         <Icon name="Location" />{product.distanceKm === 0 ? 'Under 1 km' : 'About ' + product.distanceKm + ' km away'}
       </p>}

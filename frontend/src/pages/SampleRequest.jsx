@@ -1,3 +1,5 @@
+import { useQuote } from '../services/useQuote'
+import { Destination, Terms } from '../components/Delivery'
 import { useContext, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiRequest, orderApi, productApi, SessionContext } from '../services/apiClient'
@@ -60,7 +62,9 @@ function RequestForm({ id }) {
   }
 
   const max = Math.min(10, Math.floor(product?.quantityKg || 0))
-  const valid = Number.isInteger(Number(kg)) && kg >= 1 && kg <= max
+  const {area,setArea,rows,error:quoteError}=useQuote(product?._id?[id]:[])
+  const row=rows?.[0]
+  const valid = row && !row.issue && row.payment!=='online' && kg>=row.minimumKg && Number.isInteger(Number(kg)) && kg >= 1 && kg <= max
   const total = valid ? money.format(Math.round(product.pricePerKg * kg * 100) / 100) : '—'
 
   async function submit(event) {
@@ -75,7 +79,7 @@ function RequestForm({ id }) {
       const attempt = sessionStorage.getItem(key) || crypto.randomUUID()
       sessionStorage.setItem(key, attempt)
       const result = await orderApi.create({
-        sample: true, sampleNote: values.get('note').trim(), paymentMethod: 'cod',
+        sample: true, center:product.delivery ? area?.center : undefined, sampleNote: values.get('note').trim(), paymentMethod: 'cod',
         deliveryAddress: address,
         items: [{ productId: id, quantityKg: Number(kg), expectedPricePerKg: product.pricePerKg }],
       }, attempt)
@@ -105,6 +109,11 @@ function RequestForm({ id }) {
         <p>Listing unavailable. <button className="underline" onClick={() => { setProduct(null); setRetry(retry + 1) }}>Retry</button></p> :
         <form onSubmit={submit} className="grid items-start gap-5 lg:grid-cols-[1.65fr_1fr]">
           <div className="grid min-w-0 gap-5">
+            <div className={panel}>
+              <Terms product={product}/>
+              {product.delivery && <Destination area={area} setArea={setArea} disabled={busy}/>}
+              <p className="mt-2 text-amber-900">{quoteError || row?.issue || (row?.payment==='online'?'This farm does not accept COD samples.':row?.minimumKg>max?'The delivery minimum exceeds the sample limit.':row?.minimumKg?'Minimum for this distance is '+row.minimumKg+' kg.':'')}</p>
+            </div>
             <section className={panel + ' flex flex-wrap items-center gap-5'}>
               <CropImage product={product} className="aspect-video w-full rounded-xl object-cover sm:w-48" />
               <div className="min-w-0 flex-1 wrap-anywhere">

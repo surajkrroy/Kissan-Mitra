@@ -7,6 +7,8 @@ const productSchema = new mongoose.Schema({
   pricePerKg: { type: Number, required: true, min: 0.01 },
   quantityKg: { type: Number, required: true, min: 0 },
   location: { type: String, required: true, trim: true, maxlength: 160 },
+  paymentMode: {type:String, enum:["both","online","cod"], default:"both"},
+  delivery: {type:new mongoose.Schema({rangeKm:Number, minimumKg:Number, stepKg:Number}, {_id:false}), default:undefined},
   farmArea: {
     type: new mongoose.Schema({
       lat: { type: Number, required: true, min: -90, max: 90 },

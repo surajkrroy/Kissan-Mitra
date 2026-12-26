@@ -1,3 +1,4 @@
+import { OrderHelp } from '../components/Delivery'
 import { Shipment } from '../components/Shipment'
 import { OrderReviewItem } from '../components/CustomerReviews'
 import { labels } from '../services/orderLabels'
@@ -197,7 +198,8 @@ function TrackingDetails({ id }) {
                   </span>}
               </p>
             )}
-            <Shipment key={order.shipment?.revision} shipment={order.shipment} />
+            <OrderHelp order={order}/>
+              <Shipment key={order.shipment?.revision} shipment={order.shipment} />
             <h3 className="mt-6 flex items-center gap-2 border-t border-green-900/10 pt-5 font-semibold"><Icon name="Location"/>Delivery address</h3>
             {order.mobileVerified && <p className="text-xs font-semibold text-green-700">Delivery mobile verified by OTP</p>}
             <p className="mt-1 whitespace-pre-line text-gray-600">{order.deliveryAddress}</p>
@@ -214,9 +216,9 @@ export default function OrderTracking() {
   return (
     <main className="min-h-screen bg-[#f4f8f5] text-green-950">
       <div className="km-container py-7">
-        <Link to="/orders" className="font-semibold text-green-700">← My Orders</Link>
+        <Link to="/orders" className="font-semibold text-green-700">← Order history</Link>
         {id ? <TrackingDetails key={id} id={id} /> :
-          <p className="mt-6">Select an order from My Orders to track it.</p>}
+          <p className="mt-6">Select an order from Order history to track it.</p>}
       </div>
     </main>
   )

@@ -46,6 +46,15 @@ function directory(model, fields, searchFields, filterField, allowed) {
   });
 }
 
+router.get("/accounts/:id/orders", asyncHandler(async (req,res)=>{
+  if (!require("mongoose").isObjectIdOrHexString(req.params.id) || !await User.exists({_id:req.params.id,role:"buyer"}))
+    return res.status(404).json({message:"Buyer unavailable."});
+  const page = Number(req.query.page || 1);
+  if (!Number.isSafeInteger(page) || page<1 || page>100000) return res.sendStatus(400);
+  const data = await Order.find({buyer:req.params.id}).select("items.name items.quantityKg totalAmount status returnStatus createdAt")
+    .sort({createdAt:-1,_id:-1}).skip((page-1)*12).limit(13).lean();
+  res.json({data:data.slice(0,12),more:data.length>12});
+}));
 router.get("/accounts", directory(User, "name role isActive createdAt",
   ["name"], "role", ["buyer", "farmer", "admin"]));
 router.get("/listings", directory(Product, "name farmer quantityKg pricePerKg status location updatedAt",

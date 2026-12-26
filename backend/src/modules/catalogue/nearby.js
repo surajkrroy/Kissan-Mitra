@@ -27,7 +27,7 @@ function nearbyPipeline(filter, center, radius, sort, page, limit) {
       'farmArea.lng': { $gte: -180, $lte: 180 },
     } },
     { $set: { distanceKm: { $multiply: [12742, { $asin: { $sqrt: { $min: [1, { $max: [0, a] }] } } }] } } },
-    { $match: { distanceKm: { $lte: radius } } },
+    { $match: { distanceKm: { $lte: radius }, $expr: { $lte: ["$distanceKm", { $ifNull: ["$delivery.rangeKm", radius] }] } } },
     { $sort: { ...sort, createdAt: -1, _id: -1 } },
     { $facet: {
       items: [

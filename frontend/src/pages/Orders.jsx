@@ -16,7 +16,7 @@ function category(order) {
   return 'In progress'
 }
 
-function OrderCard({ order, admin }) {
+function OrderCard({ order }) {
   const status = order.returnStatus || order.status
   const amount = currency.format(order.totalAmount)
   const test = order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment
@@ -49,7 +49,7 @@ function OrderCard({ order, admin }) {
         <strong className="text-xl tabular-nums">{amount}</strong>
       </div>
       <Link to={'/order-tracking?id=' + order._id} className="km-button">
-        {!admin && order.status === 'delivered' && !order.testPaymentId && !order.sample ? 'View & review' : 'Track Order'}
+        {order.status === 'delivered' && !order.testPaymentId && !order.sample ? 'View & review' : 'Track Order'}
       </Link>
     </div>
     {order.testPaymentId && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -65,7 +65,7 @@ function OrderCard({ order, admin }) {
   </article>
 }
 
-function OrderList({ samples, admin }) {
+function OrderList({ samples }) {
   const [orders, setOrders] = useState(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -97,7 +97,7 @@ function OrderList({ samples, admin }) {
   return <main className="min-h-screen bg-[#f4f8f5] py-7 text-green-950">
     <div className="km-container">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold">{samples ? 'My samples' : admin ? 'All Orders' : 'My Orders'}</h1>
+        <h1 className="text-3xl font-bold">{samples ? 'My samples' : 'Order history'}</h1>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-green-950/15 bg-white px-3 text-sm">
             <Icon name="Search" />
@@ -126,7 +126,7 @@ function OrderList({ samples, admin }) {
               <button className="ml-2 font-semibold underline" onClick={() => { setTab('All'); setQuery('') }}>Clear filters</button>
             </div>}
             <div className="grid items-start gap-4 xl:grid-cols-2">
-              {shown.slice(0, limit).map(order => <OrderCard key={order._id} order={order} admin={admin} />)}
+              {shown.slice(0, limit).map(order => <OrderCard key={order._id} order={order} />)}
             </div>
             {shown.length > limit && <button className="km-button km-outline mt-5" onClick={() => setLimit(limit + 10)}>Show more</button>}
           </>}
@@ -137,5 +137,5 @@ function OrderList({ samples, admin }) {
 export default function Orders({ samples = false }) {
   const { user } = useContext(SessionContext)
   if (user.role === 'farmer') return <main className="km-container py-5"><OrderManager samples /></main>
-  return <OrderList key={String(samples)} samples={samples} admin={user.role === 'admin'} />
+  return <OrderList key={String(samples)} samples={samples} />
 }

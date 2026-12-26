@@ -364,14 +364,22 @@ test('order and inventory lifecycle', {
     await request('GET', path, null, undefined, 404)
     assert.equal((await request('GET', 'auth/me', farmer)).user.verification.status, 'unsubmitted')
   })
-  await t.test('listing moderation respects visibility and current admin role', async () => {
+  await t.test('support cannot manage crops or read all orders', async () => {
     const listed = await request('GET', 'admin/listings?q=Ranchi', staff)
     const row = listed.data[0]
     assert.equal(row._id, id)
     assert.deepEqual(Object.keys(row.farmer).sort(), ['_id', 'name'])
-    await request('PATCH', path, staff, { status: 'hidden', expectedUpdatedAt: row.updatedAt })
-    await request('GET', path, null, undefined, 404)
-    await request('PATCH', path, staff, { status: 'active' })
+    await request('PATCH', path, staff, { status: 'hidden', expectedUpdatedAt: row.updatedAt }, 403)
+    await request('GET', path)
+    await request('GET','orders/mine',staff,undefined,403)
+    await request('GET','orders/notifications',staff,undefined,403)
+    await request('POST','orders/support',buyer,{kind:'Help',message:'Need help'},201)
+    const [entry]=(await request('GET','orders/support/queue',staff)).data
+    assert.equal(entry.tickets.message,'Need help')
+    await request('GET','orders/support/queue',farmer,undefined,403)
+    await request('PATCH','orders/support/'+entry.tickets._id,staff,{reply:'Resolved'})
+    assert.equal((await request('GET','orders/support',buyer)).data[0].reply,'Resolved')
+    assert.deepEqual((await request('GET','admin/accounts/'+entry._id+'/orders',staff)).data,[])
     await mongoose.model('User').updateOne({ email: 'staff@example.test' }, { role: 'buyer' })
     await request('GET', 'admin/overview', staff, undefined, 403)
   })
@@ -787,7 +795,7 @@ test('order and inventory lifecycle', {
     await request('GET', 'admin/overview', login.token)
     await request('GET', 'admin/accounts', login.token)
     await request('GET', 'admin/listings', login.token)
-    await request('GET', 'orders/mine', login.token)
+    await request('GET', 'orders/mine', login.token, undefined, 403)
   })
   await t.test('only delivered purchases can be reviewed once per crop, with private order fields excluded', async t => {
     const moderator = await register('reviewmod', 'buyer')
@@ -837,10 +845,10 @@ test('order and inventory lifecycle', {
     await request('DELETE', first, buyer)
     assert.equal((await read()).total, 0)
     const next = (await request('POST', endpoint, buyer, { rating: 5 }, 201)).review
-    await request('DELETE', first, moderator, undefined, 404)
-    await request('DELETE', endpoint + '/' + next.version, moderator)
+    await request('DELETE', first, moderator, undefined, 403)
+    await request('DELETE', endpoint + '/' + next.version, moderator, undefined, 403)
+    await request('DELETE', endpoint + '/' + next.version, buyer)
     assert.equal((await read()).total, 0)
-    await request('POST', endpoint, buyer, body, 409)
     const Order = mongoose.model('Order')
     for (const extra of [{ sample: true }, { testPaymentId: randomUUID() }, { status: 'cancelled' }]) {
       const fixture = await Order.create({ buyer: order.buyer, items: order.items, deliveryAddress: 'Private Street',
@@ -849,6 +857,19 @@ test('order and inventory lifecycle', {
     }
   })
 
+  await t.test('radius and minimum block checkout without consuming stock', async () => {
+    const listing = (await request('POST','products',farmer,{...product,quantityKg:20,farmArea:{lat:0,lng:0},delivery:{rangeKm:15,minimumKg:2,stepKg:2},paymentMode:'cod'},201)).data
+    const center={lat:0.1,lng:0}
+    const row=(await request('POST','orders/quote',buyer,{ids:[listing._id],center})).data[0]
+    assert.equal(row.minimumKg,4)
+    const buy=(point,kg,status)=>request('POST','orders',buyer,{attemptId:randomUUID(),center:point,deliveryAddress:'Test address Ranchi',items:[{productId:listing._id,quantityKg:kg}]},status)
+    await buy(null,4,409)
+    await buy(center,3,409)
+    await buy({lat:1,lng:1},10,409)
+    const order=(await buy(center,4,201)).data
+    assert.equal(order.items[0].minimumKg,4)
+    assert.equal((await request('GET','products/'+listing._id)).data.quantityKg,16)
+  })
   await t.test('prepayment gate rejects new COD, samples and client approval while allowing completed retries', async t => {
     const listing = (await request('POST', 'products', farmer, product, 201)).data._id
     const payload = { attemptId: randomUUID(), deliveryAddress: 'Delivery address',

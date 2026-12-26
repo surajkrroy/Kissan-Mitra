@@ -48,6 +48,14 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    tickets: {
+      type: [new mongoose.Schema({
+        kind: String, message: String, createdAt: Date, closed: Boolean,
+        orderId: mongoose.Schema.Types.ObjectId, reply: String, answeredAt: Date,
+        agent: mongoose.Schema.Types.ObjectId,
+      })],
+      select: false, default: undefined,
+    },
     verification: {
       type: new mongoose.Schema({
         status: { type: String, enum: ["pending", "approved", "rejected"], required: true },

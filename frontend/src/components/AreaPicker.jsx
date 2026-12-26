@@ -46,7 +46,7 @@ export default function AreaPicker({ point, onChange, farm = false, disabled = f
     {point && <p role="status" className="mb-2 font-semibold text-green-800">{farm ? 'Farm area attached' : 'Using approximate location'}</p>}
     <p className="mb-3 text-xs leading-5 text-slate-600">{farm
       ? 'Optional. Only use this while at the farm. Saving adds a rounded area to this crop so buyers can estimate distance. Avoid private addresses.'
-      : 'Use your rounded location until you clear it or reload. Only crops with a farm area appear. Distances are approximate, in a straight line.'}</p>
+      : 'Location is rounded and used for straight-line estimates. Clear it or reload to reset nearby search.'}</p>
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" onClick={locate} disabled={disabled || busy}
         className="km-button min-h-10 px-3 py-2 disabled:opacity-60">
@@ -57,6 +57,6 @@ export default function AreaPicker({ point, onChange, farm = false, disabled = f
         {busy ? 'Cancel' : farm ? 'Remove area' : 'Clear location'}
       </button>}
     </div>
-    {error && <p role="alert" className="mt-2 text-xs leading-5 text-red-800">{error} {point ? 'The previous area is still active.' : farm ? 'You can list without an area.' : 'Search by village or city instead.'}</p>}
+    {error && <p role="alert" className="mt-2 text-xs leading-5 text-red-800">{error} {point ? 'The previous area is still active.' : farm ? 'You can list without an area.' : 'You can browse without location. Distance-limited orders require a delivery area.'}</p>}
   </div>
 }

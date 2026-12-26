@@ -15,6 +15,7 @@ const orderItemSchema = new mongoose.Schema({
     }, { _id: false }),
     default: undefined,
   },
+  distanceKm:Number, rangeKm:Number, minimumKg:Number,
   lineTotal: { type: Number, required: true, min: 0 },
 }, { _id: false });
 const orderSchema = new mongoose.Schema({

@@ -1,4 +1,5 @@
 import { FarmerReview } from '../components/FarmerReview'
+import { DeliveryEditor } from '../components/Delivery'
 import AreaPicker from '../components/AreaPicker'
 import { categories } from '../services/categories'
 import { useContext, useEffect, useState } from 'react'
@@ -17,6 +18,7 @@ const initialForm = {
   quantityKg: '',
   location: '',
   farmArea: null,
+  paymentMode: 'both', delivery: null,
   harvestDate: '',
   imageUrl: '',
 }
@@ -104,6 +106,7 @@ function FarmWorkspace() {
       quantityKg: String(product.quantityKg ?? ''),
       location: product.location || '',
       farmArea: product.farmArea || null,
+      delivery:product.delivery || null, paymentMode:product.paymentMode || 'both',
       harvestDate: product.harvestDate
         ? String(product.harvestDate).slice(0, 10)
         : '',
@@ -336,6 +339,7 @@ function FarmWorkspace() {
               onChange={farmArea => setForm(current => ({ ...current, farmArea }))} />
             <p className="mt-2 text-xs text-slate-600">Changing the city clears the attached area.</p>
           </div>
+          <DeliveryEditor form={form} setForm={setForm} />
           <label className="text-sm font-medium sm:col-span-2">
             Description
             <textarea

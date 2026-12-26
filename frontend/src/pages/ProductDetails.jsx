@@ -1,3 +1,4 @@
+import { Terms } from '../components/Delivery'
 import { CustomerReviews } from '../components/CustomerReviews'
 import CropCard, { CropImage, SaveCrop } from '../components/CropCard'
 import Icon from '../components/Icon'
@@ -181,6 +182,7 @@ function ProductView({ id }) {
           <div className="min-w-0 wrap-anywhere">
             <span className="inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">{product.category}</span>
             <h1 className="mt-3 text-3xl font-bold">{product.name}</h1>
+            <Terms product={product}/>
             <p className="my-4 text-3xl font-bold text-green-700">₹{price.toFixed(2)} <span className="text-base font-normal">/ kg</span></p>
             <dl className="grid grid-cols-2 gap-4 border-y border-slate-100 py-4 text-sm">
               <div><dt className="text-slate-600">Available stock</dt><dd className="mt-1 font-bold">{stock} kg</dd></div>
@@ -220,7 +222,7 @@ function ProductView({ id }) {
             {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
             <button className="km-button w-full disabled:opacity-50" onClick={() => addToCart(false)} disabled={!valid}><Icon name="Cart" />Add to Cart</button>
             <button className="km-button km-outline mt-3 w-full disabled:opacity-50" onClick={() => addToCart(true)} disabled={!valid}>Buy Now</button>
-            {stock >= 1 && <Link className="km-button mt-3 w-full bg-green-50 text-green-900 hover:bg-green-100"
+            {stock >= 1 && product.paymentMode !== 'online' && !(product.delivery?.minimumKg > 10) && <Link className="km-button mt-3 w-full bg-green-50 text-green-900 hover:bg-green-100"
               to={'/request-sample?product=' + id}><Icon name="Leaf" />Request sample</Link>}
           </> : <p>Only buyers can place an order.</p>}
           <Link className="mt-5 flex items-center gap-2 text-sm font-semibold text-green-700" to="/mandi-prices"><Icon name="Mandi Prices" />Check mandi prices →</Link>

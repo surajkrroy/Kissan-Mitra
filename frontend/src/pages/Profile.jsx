@@ -58,7 +58,7 @@ export default function Profile() {
             <h2 className="mt-4 text-xl font-bold">{user.name}</h2>
             <p className="mt-1 text-sm text-slate-600">{user.email}</p>
             <span className="my-4 inline-block rounded-full bg-green-50 px-3 py-1 text-sm font-semibold text-green-800 capitalize">{user.role}</span>
-            <Link to="/notifications" className="flex items-center gap-2 border-t border-slate-100 pt-4 text-sm font-semibold text-green-700"><Icon name="Notifications"/>Notifications <span className="ml-auto">→</span></Link>
+            <Link to={user.role==='admin'?'/admin/dashboard':'/notifications'} className="flex items-center gap-2 border-t border-slate-100 pt-4 text-sm font-semibold text-green-700"><Icon name="Notifications"/>{user.role==='admin'?'Support desk':'Notifications'} <span className="ml-auto">→</span></Link>
           </div>
         </aside>
         <div className="min-w-0">

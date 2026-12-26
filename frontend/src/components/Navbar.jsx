@@ -12,15 +12,15 @@ export default function Navbar() {
   const farm = '/farmer/dashboard'
   const links = [['/', 'Home'], ['/marketplace', 'Marketplace'], ['/mandi-prices', 'Mandi Prices']]
   if (!user || user.role === 'buyer') links.push(['/cart', 'Cart'])
-  if (user?.role === 'buyer') links.push(['/orders', 'My Orders', 'Orders'], ['/favorites', 'Favorites'], ['/buyer/analytics', 'Analytics', 'Mandi Prices'])
-  if (user?.role === 'admin') links.push(['/orders', 'All Orders', 'Orders'])
-  if (user) links.unshift(['/' + user.role + '/dashboard', user.role === 'admin' ? 'Admin' : 'Dashboard'])
+  if (user?.role === 'buyer') links.push(['/orders', 'Order history', 'Orders'], ['/favorites', 'Favorites'])
+  if (user?.role === 'admin') links.splice(0, links.length, ['/admin/dashboard', 'Support desk', 'Dashboard'])
+  if (user?.role === 'farmer') links.unshift([farm,'Dashboard'])
   if (user?.role === 'farmer') links.splice(1, 0,
     [farm + '?view=listings', 'My listings', 'Leaf'],
     [farm + '?view=add', 'Add crop', 'Leaf'],
     [farm + '?view=orders', 'Orders'])
   if (user && ['farmer', 'buyer'].includes(user.role)) links.push(['/samples', 'Samples', 'Leaf'])
-  if (user) links.push(['/notifications', 'Notifications'], ['/profile', 'Profile'])
+  if (user && user.role !== 'admin') links.push(['/support','Help & complaints','Notifications'])
   links.push(['/about', 'About'])
   return <header className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
     <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">
@@ -28,7 +28,7 @@ export default function Navbar() {
         <img src="/favicon.svg" alt="" className="size-8 sm:size-11" />
         <span className="tracking-tight sm:text-xl">Kissan Mitra<small className="hidden text-[11px] font-medium tracking-normal sm:block">Farmers directly to buyers</small></span>
       </Link>
-      {user && <form onSubmit={e => {
+      {user && user.role !== 'admin' && <form onSubmit={e => {
         e.preventDefault()
         navigate('/marketplace?' + new URLSearchParams(new FormData(e.currentTarget)))
       }} className="hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm md:flex md:w-1/3 xl:w-2/5">
@@ -44,11 +44,11 @@ export default function Navbar() {
       </nav>
       <div className="flex items-center gap-1 text-sm sm:gap-3">
         {user ? <>
-          <Link to="/notifications" aria-label={'Notifications, ' + unread + ' unread'}
+          {user.role !== 'admin' && <Link to="/notifications" aria-label={'Notifications, ' + unread + ' unread'}
             className="relative grid size-9 place-items-center rounded-full text-green-800 hover:bg-green-50">
             <Icon name="Notifications" />
             {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{unread}</span>}
-          </Link>
+          </Link>}
           <Link to="/profile" aria-label="My profile" className="flex items-center gap-2 rounded-full hover:bg-green-50">
           <span className="grid size-9 place-items-center rounded-full bg-green-100 font-bold text-green-900">{user.name?.[0]?.toUpperCase()}</span>
           <div className="hidden max-w-24 sm:block xl:max-w-32"><p className="truncate font-semibold">{user.name}</p><p className="text-xs capitalize text-green-800">{user.role}</p></div>

@@ -1,7 +1,6 @@
+import { OrderHelp } from './Delivery'
 import { Shipment, ShipmentEditor } from './Shipment'
-import { OrderReviewItem } from './CustomerReviews'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { orderApi } from '../services/apiClient'
 
 const nextAction = {
@@ -15,7 +14,7 @@ const nextAction = {
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 
-export default function OrderManager({ onStockChange, admin = false, onUpdate, samples = false, initialSearch = '' }) {
+export default function OrderManager({ onStockChange, onUpdate, samples = false, initialSearch = '' }) {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -91,7 +90,7 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
       .some(value => value?.toLowerCase().includes(query)))
 
   return (
-    <section className="mt-6" aria-label={admin ? "Marketplace orders" : "Farm orders"}>
+    <section className="mt-6" aria-label="Farm orders">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold text-green-950">{samples ? 'Sample requests' : 'Customer orders'}</h2>
         <button onClick={refresh} disabled={loading || !!busy}
@@ -137,10 +136,6 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
                   </li>
                 ))}
               </ul>
-              {admin && order.items.filter(item => item.review).map(item =>
-                <OrderReviewItem key={item.product} orderId={order._id} item={item} admin
-                  onChange={review => setOrders(rows => rows.map(row => row._id !== order._id ? row :
-                    { ...row, items: row.items.map(crop => crop.product === item.product ? { ...crop, review } : crop) }))} />)}
               {order.sample && <p className="mb-3 rounded-xl bg-green-50 p-3 text-sm">Sample · Cash on delivery{order.sampleNote && <span className="block">Buyer note · {order.sampleNote}</span>}</p>}
               {order.testPaymentId && (
                 <p className="mt-3 text-sm font-semibold text-amber-800">
@@ -153,14 +148,13 @@ export default function OrderManager({ onStockChange, admin = false, onUpdate, s
               <p className="font-bold">{readOnly ? 'Your subtotal' : 'Total'} {money.format(order.totalAmount)}</p>
               <p className="mt-2 text-sm text-gray-700">Delivery · {order.deliveryAddress}</p>
               {order.mobileVerified && <p className="text-xs font-semibold text-green-700">Delivery mobile verified by OTP</p>}
+              <OrderHelp order={order}/>
               <Shipment key={order.shipment?.revision} shipment={order.shipment} />
               {!readOnly && ['packed','shipped'].includes(order.status) && <ShipmentEditor
                 key={order.status + (order.shipment?.revision || 0)} order={order} busy={!!busy}
                 onSave={shipment => update(order, 'shipped', shipment)} />}
-              {admin && <Link to={'/order-tracking?id=' + order._id}
-                className="mt-3 inline-block font-semibold text-green-800 underline">View timeline</Link>}
               {order.returnStatus && <p className="mt-3 break-words text-sm">Reason · {order.returnReason}. Refund and restocking are separate.</p>}
-              {readOnly ? <p className="mt-3 text-sm text-amber-900">Mixed order · Only an admin can change its status.</p>
+              {readOnly ? <p className="mt-3 text-sm text-amber-900">Mixed order · Read only. Contact support for help.</p>
                 : action && order.status !== 'packed' && (
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button disabled={!!busy} onClick={() => update(order, action[0])}

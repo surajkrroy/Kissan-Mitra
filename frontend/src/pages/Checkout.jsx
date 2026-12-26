@@ -1,3 +1,5 @@
+import { useQuote } from '../services/useQuote'
+import { Destination } from '../components/Delivery'
 import { ReviewHeader, OrderReview } from '../components/OrderReview'
 import Icon from '../components/Icon'
 import { openTestCheckout } from '../services/razorpayTest'
@@ -40,7 +42,7 @@ function Checkout() {
   const [lab, setLab] = useState(false)
   const [razorpay, setRazorpay] = useState(false)
   const [simulator, setSimulator] = useState(false)
-  const [method, setMethod] = useState('')
+  const [choice, setMethod] = useState('')
   const [policy, setPolicy] = useState('loading')
   const pendingKey = 'km_pending_' + key
   const [pending, setPending] = useState(() => stored(localStorage, pendingKey))
@@ -75,7 +77,7 @@ function Checkout() {
         setLab(data.upiLab === true)
         setRazorpay(data.razorpayTest === true)
         setPolicy(data.prepaymentRequired ? 'prepaid' : 'standard')
-        setMethod(!data.prepaymentRequired ? 'cod' : data.razorpayTest ? 'razorpay-test' : data.upiLab ? 'upi-lab' : '')
+
       })
       .catch(() => { if (!controller.signal.aborted) setPolicy('error') })
     return () => controller.abort()
@@ -91,6 +93,35 @@ function Checkout() {
   }, [key, pendingKey])
 
 
+  const { area,setArea,rows,error:quoteError }=useQuote(cartItems.map(item=>item.id))
+  const limited=rows?.some(row=>row.rangeKm)
+  const cod=policy==='standard' && rows?.every(row=>row.payment!=='online')
+  const online=rows?.every(row=>row.payment!=='cod')
+  const methods=[...(cod?['cod']:[]),...(online && razorpay?['razorpay-test']:[]),
+    ...(online && lab?['upi-lab']:[]),...(online && simulator?['approve','decline','cancel']:[])]
+  const method=methods.includes(choice)?choice:methods[0]
+  const checks=cartItems.map(item=>{
+    const row=rows?.find(q=>q.id===item.id)
+    if(!row)return {item,issue:'Checking availability…'}
+    const issue=row.issue || (Math.max(item.quantity,row.minimumKg)>row.stock?'Insufficient stock for this delivery.':
+      item.quantity<row.minimumKg?'Increase to '+row.minimumKg+' kg to continue.':'')
+    return {item,row,issue}
+  })
+  const blocked=!rows || checks.some(c=>c.issue)
+  function increase(item,quantity){
+    const current=readCart(key)
+    if(JSON.stringify(current)!==JSON.stringify(cartItems)){
+      setCartItems(current)
+      setError('Cart changed. Review it again.')
+      return
+    }
+    const updated=cartItems.map(i=>i===item?{...i,quantity}:i)
+    try{
+      localStorage.setItem(key,JSON.stringify(updated))
+      setCartItems(updated)
+      setError('')
+    }catch{setError('Unable to update the cart. Check browser storage.')}
+  }
   const total = cartItems.reduce(
     (sum, item) =>
       sum + Number(item.price || 0) * Number(item.quantity || 0),
@@ -111,7 +142,7 @@ function Checkout() {
 
   const placeOrder = async (e) => {
     e.preventDefault()
-    if (loading || !method) return
+    if (loading || !method || blocked) return
     setError('')
 
     if (cartItems.length === 0) {
@@ -186,7 +217,7 @@ function Checkout() {
     }
     const payment = ['cod', 'upi-lab', 'razorpay-test'].includes(method)
       ? { paymentMethod: method } : { paymentMethod: 'simulator', scenario: method }
-    const data = { items, deliveryAddress, ...payment }
+    const data = { items, deliveryAddress, ...payment, ...(limited && {center:area?.center}) }
     if (contact?.contact && form.mobile.trim() === contact.phone) data.contact = contact.contact
     setLoading(true)
     try {
@@ -391,23 +422,41 @@ function Checkout() {
                   </div>
                 </div>
 
+                <section className="km-panel grid gap-4">
+                  <h2 className="text-xl font-bold">Delivery requirements</h2>
+                  {limited && <Destination area={area} setArea={setArea} disabled={loading}/>}
+                  {quoteError ? <p role="alert">{quoteError} <Link to="/cart" className="underline">Review cart</Link></p> :
+                    !rows ? <p role="status">Checking farm limits…</p> :
+                    checks.map(({item,row,issue})=><div key={item.id} className="border-t border-slate-200 pt-3 text-sm">
+                      <strong>{item.name} · {item.quantity} kg</strong>
+                      <p>{row?.payment==='online'?'Online only':row?.payment==='cod'?'COD only':'COD or online'}
+                        {row?.rangeKm && ' · '+row.rangeKm+' km limit'}
+                        {row?.distanceKm!=null && ' · ~'+row.distanceKm+' km away · '+row.minimumKg+' kg minimum'}</p>
+                      {issue && <p className="mt-2 text-amber-900">{issue}</p>}
+                      {row && !row.issue && item.quantity<row.minimumKg && row.stock>=row.minimumKg &&
+                        <button type="button" className="km-button km-outline mt-3" disabled={loading}
+                          onClick={()=>increase(item,row.minimumKg)}>Set {row.minimumKg} kg · ₹{formatPrice(row.minimumKg*item.price)}</button>}
+                    </div>)}
+                  <Link to="/about" className="text-sm font-semibold text-green-800 underline">Delivery, return & payment terms</Link>
+                </section>
                 <div className="km-panel">
                   <h2 className="flex items-center gap-3 text-xl font-bold">
                     <Icon name="Cart" /> Payment Method
                   </h2>
 
+                  {rows && !method && policy!=='loading' && <p role="alert" className="my-4 text-amber-900">No common payment option is available. Check the crop terms and order incompatible items separately.</p>}
                   {policy === 'loading' && <p role="status">Checking payment methods…</p>}
                   {policy === 'error' && <p role="alert">Payment options unavailable. Reload before ordering.</p>}
                   {policy === 'prepaid' && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-amber-950">
                     {method ? 'Prepayment required. Orders are placed after the test provider confirms payment.' :
                       'Prepayment required. Checkout is unavailable because no payment provider is connected.'}
                   </p>}
-                  {policy === 'standard' && <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
+                  {cod && <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                     <input type="radio" name="method" checked={method === 'cod'} disabled={loading}
                       onChange={() => { setMethod('cod'); setError('') }} />
                     <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
                   </label>}
-                  {razorpay && (
+                  {online && razorpay && (
                     <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'razorpay-test'}
                         disabled={loading} onChange={() => { setMethod('razorpay-test'); setError('') }} />
@@ -416,10 +465,10 @@ function Checkout() {
                       </span>
                     </label>
                   )}
-                  {policy === 'standard' && !razorpay && !lab && !simulator && (
+                  {cod && !razorpay && !lab && !simulator && (
                     <p className="mt-3 text-sm text-gray-600">Online payment is unavailable here. No advance payment is required.</p>
                   )}
-                  {lab && (
+                  {online && lab && (
                     <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'upi-lab'} disabled={loading}
                         onChange={() => { setMethod('upi-lab'); setError('') }} />
@@ -429,7 +478,7 @@ function Checkout() {
                       </span>
                     </label>
                   )}
-                  {simulator && (
+                  {online && simulator && (
                     <fieldset disabled={loading} className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
                       <legend className="px-2 font-semibold text-amber-900">Local payment simulator</legend>
                       <p className="text-sm text-amber-950">No money moves. Approval creates local orders and reduces local stock. Use dummy delivery details.</p>
@@ -456,10 +505,10 @@ function Checkout() {
 
                   <button
                     type="submit"
-                    disabled={!method || loading || cartItems.length === 0}
+                    disabled={blocked || !method || loading || cartItems.length === 0}
                     className="km-button mt-5 w-full disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'Processing…' : !method ? 'Awaiting payment options' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
+                    {loading ? 'Processing…' : blocked ? 'Check delivery' : !method ? 'Check payment options' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
                   </button>
 
                   <Link

@@ -20,12 +20,15 @@ const editableFields = [
   "pricePerKg",
   "quantityKg",
   "location",
-  "farmArea",
+  "farmArea", "paymentMode", "delivery",
   "harvestDate",
   "imageUrl",
 ];
 
 function validateProductInput(body, partial = false) {
+  if (!require("../orders/delivery").validPolicy(body.delivery)) return "Use whole numbers for distance (1–500 km) and quantities (1–10000 kg)";
+  if (!partial && body.delivery && !area(body.farmArea)) return "Attach the farm area for delivery limits";
+  if (body.paymentMode !== undefined && !["cod","online","both"].includes(body.paymentMode)) return "Invalid payment mode";
   if (body.farmArea != null && !area(body.farmArea)) return "Invalid farm area";
   const stringLimits = {
     name: 100,
@@ -284,6 +287,7 @@ router.post(
       pricePerKg: Number(req.body.pricePerKg),
       quantityKg: Number(req.body.quantityKg),
       location: req.body.location.trim(),
+      paymentMode:req.body.paymentMode, delivery:req.body.delivery,
       farmArea: area(req.body.farmArea) || undefined,
       harvestDate: req.body.harvestDate || undefined,
       imageUrl: req.body.imageUrl || "",
@@ -301,7 +305,7 @@ router.post(
 router.patch(
   "/:id",
   authenticate,
-  allowRoles("farmer", "admin"),
+  allowRoles("farmer"),
   asyncHandler(async (req, res) => {
     if (!validId(req.params.id)) {
       return res.status(404).json({
@@ -384,6 +388,7 @@ router.patch(
       product[field] = field === "farmArea" ? area(value) || undefined : value;
     }
 
+    if (product.delivery && !product.farmArea) return res.status(422).json({message:"Attach the farm area for delivery limits"});
     if (Object.hasOwn(req.body, "status")) {
       product.status = req.body.status;
     }
@@ -420,7 +425,7 @@ router.patch(
 router.delete(
   "/:id",
   authenticate,
-  allowRoles("farmer", "admin"),
+  allowRoles("farmer"),
   asyncHandler(async (req, res) => {
     if (!validId(req.params.id)) {
       return res.status(404).json({

@@ -29,11 +29,10 @@ const submit = asyncHandler(async (req, res) => {
 const withdraw = asyncHandler(async (req, res) => {
   const { id, product } = req.params
   if (!valid(id) || !valid(product) || !valid(req.params.version)) return res.status(400).json({ message: 'Invalid review.' })
-  const admin = req.user.role === 'admin'
   const result = await Order.updateOne({
-    _id: id, ...(admin ? {} : { buyer: req.user.id }),
+    _id: id, buyer: req.user.id,
     items: { $elemMatch: { product, 'review.version': req.params.version, 'review.hidden': { $ne: true } } },
-  }, admin ? { $set: { 'items.$.review.hidden': true } } : { $unset: { 'items.$.review': 1 } })
+  }, { $unset: { 'items.$.review': 1 } })
   if (!result.matchedCount) return res.status(404).json({ message: 'Review unavailable. Refresh this order.' })
   res.json({ success: true })
 })

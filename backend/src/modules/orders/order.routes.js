@@ -12,9 +12,21 @@ const { verifiedContact } = require("../auth/mobile");
 const customerReviews = require("./customerReviews");
 const requirePrepayment = req => req.app.locals.requirePrepayment === true || process.env.KM_REQUIRE_PREPAYMENT === "1";
 router.use(authenticate);
+const { quote, enforce, settlement } = require("./delivery");
+const User = require("../users/user.model");
+const { area } = require("../catalogue/nearby");
+router.use("/support", require("./support"));
+router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
+  const { ids, center } = req.body || {};
+  if (!Array.isArray(ids) || !ids.length || ids.length>30 || !ids.every(id=>typeof id==="string" && mongoose.isObjectIdOrHexString(id)))
+    return res.status(422).json({message:"Check cart items."});
+  const products = await Product.find({_id:{$in:ids},status:"active"}).lean();
+  if (products.length!==ids.length) return res.status(409).json({message:"A crop is unavailable. Review your cart."});
+  res.set("Cache-Control","no-store").json({data:products.map(p=>quote(p,center))});
+}));
 
 router.post("/:id/reviews/:product", allowRoles("buyer"), customerReviews.submit);
-router.delete("/:id/reviews/:product/:version", allowRoles("buyer", "admin"), customerReviews.withdraw);
+router.delete("/:id/reviews/:product/:version", allowRoles("buyer"), customerReviews.withdraw);
 
 router.get("/payment-options", allowRoles("buyer"), (req, res) => {
   res.set("Cache-Control", "private, no-store").json({
@@ -77,7 +89,7 @@ function farmerView(order, farmerId) {
   const items = order.items.filter(item => String(item.farmer) === farmerId);
   if (items.length === order.items.length) return order;
 
-  // Legacy mixed orders have one shared status. Only admins can change it.
+  // Legacy mixed orders have one shared status. Keep them read-only.
   return {
     ...order,
     items,
@@ -142,8 +154,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     return res.status(422).json({ message: "Test payment " + reason + ". No order placed. Your cart is unchanged." });
   }
   const receiptId = req.user.id + ":" + attemptId;
+  const center = area(req.body.center);
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod]), ...(sample ? ["sample", sampleNote.trim()] : [])]))
+    .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod]), ...(sample ? ["sample", sampleNote.trim()] : []), ...(center ? [center] : [])]))
     .digest("hex");
   // Honour completed retries from before a policy change. A new order needs
   // an independent provider check, never a client-selected approval scenario.
@@ -164,6 +177,10 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   if (online && review.enforced(req) && !await Receipt.exists({ _id: receiptId, "orders.0": { $exists: true } })) {
     const count = await Product.countDocuments({ _id: { $in: [...normalized.keys()] }, ...await review.publicScope(req) });
     if (count !== normalized.size) return res.status(409).json({ message: "A listing is unavailable. Review your cart." });
+  }
+  if (online && !await Receipt.exists({_id:receiptId, "orders.0":{$exists:true}})) {
+    const crops = await Product.find({_id:{$in:[...normalized.keys()]}}).lean();
+    for (const p of crops) enforce(p, center, normalized.get(String(p._id)), paymentMethod);
   }
   const paid = online && await razorpay.prepare(Receipt, receiptId, fingerprint, normalized, expectedPrices, req.body.proof);
   if (paid?.checkout) return res.status(202).set("Cache-Control", "no-store").json({ checkout: paid.checkout });
@@ -209,7 +226,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
 
         const farmerId = String(product.farmer);
         if (!groups.has(farmerId)) groups.set(farmerId, []);
-        groups.get(farmerId).push({ product: product._id, farmer: product.farmer, name: product.name, pricePerKg: product.pricePerKg, quantityKg, lineTotal: Math.round(product.pricePerKg * quantityKg * 100) / 100 });
+        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: product.pricePerKg, quantityKg, lineTotal: Math.round(product.pricePerKg * quantityKg * 100) / 100 });
       }
       const documents = Array.from(groups.values(), items => ({
         buyer: req.user.id,
@@ -248,7 +265,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   });
 }));
 // Return only the event metadata needed by the in-app inbox.
-router.get("/notifications", allowRoles("buyer", "farmer", "admin"), asyncHandler(async (req, res) => {
+router.get("/notifications", allowRoles("buyer", "farmer"), asyncHandler(async (req, res) => {
   const id = new mongoose.Types.ObjectId(req.user.id);
   const farmer = req.user.role === "farmer";
   const scope = farmer ? { "items.farmer": id } : req.user.role === "buyer" ? { buyer: id } : {};
@@ -278,7 +295,7 @@ router.get("/mine", asyncHandler(async (req, res) => {
   let filter;
   if (req.user.role === "buyer") filter = { buyer: req.user.id };
   else if (req.user.role === "farmer") filter = { "items.farmer": req.user.id };
-  else if (req.user.role === "admin") filter = {};
+
   else return res.status(403).json({ success: false, message: "Access denied" });
   if (req.query.orderId !== undefined) {
     const { orderId } = req.query;
@@ -292,9 +309,17 @@ router.get("/mine", asyncHandler(async (req, res) => {
   const data = req.user.role === "farmer"
     ? orders.map(order => farmerView(order, req.user.id))
     : orders;
+  const ids = data.filter(o=>o.testPaymentId).map(o=>o._id);
+  const holds = ids.length ? await User.aggregate([
+    {$match:{"tickets.orderId":{$in:ids}}}, {$unwind:"$tickets"},
+    {$match:{"tickets.orderId":{$in:ids},"tickets.closed":false,"tickets.kind":"Complaint"}},
+    {$group:{_id:"$tickets.orderId"}}
+  ]) : [];
+  const disputed = new Set(holds.map(row=>String(row._id)));
+  for (const order of data) order.settlement = settlement(order, disputed.has(String(order._id)));
   res.json({ success: true, data });
 }));
-router.patch("/:id/status", allowRoles("buyer", "farmer", "admin"), asyncHandler(async (req, res) => {
+router.patch("/:id/status", allowRoles("buyer", "farmer"), asyncHandler(async (req, res) => {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ success: false, message: "Invalid order ID" });
   const buyer = req.user.role === "buyer";
   const nextStatus = req.body?.status;
@@ -305,7 +330,7 @@ router.patch("/:id/status", allowRoles("buyer", "farmer", "admin"), asyncHandler
   if (buyer && (String(order.buyer) !== req.user.id || !["cancelled", "return_requested"].includes(nextStatus))) {
     return res.status(403).json({ success: false, message: "Action not allowed" });
   }
-  if (!buyer && req.user.role !== "admin" &&
+  if (!buyer &&
       !order.items.every(item => String(item.farmer) === req.user.id)) {
     return res.status(403).json({ success: false, message: "You can manage only orders entirely from your farm" });
   }
