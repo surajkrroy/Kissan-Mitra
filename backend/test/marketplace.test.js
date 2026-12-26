@@ -915,4 +915,62 @@ test('order and inventory lifecycle', {
     assert.equal(await stock(), 12)
   })
 
+  await t.test('10.34 farm delivery, support privacy and settlement hold across roles', async t => {
+    const original = app.locals.paymentSimulator
+    t.after(() => { app.locals.paymentSimulator = original })
+    app.locals.paymentSimulator = true
+    const agent = await register('supportagent', 'buyer')
+    await mongoose.model('User').updateOne({ email: 'supportagent@example.test' }, { role: 'admin' })
+    const other = await register('othercustomer', 'buyer')
+    const center = { lat: 0.11, lng: 0 }
+    const crop = (await request('POST', 'products', farmer, {
+      ...product, name: 'Delivery check', quantityKg: 16, paymentMode: 'online',
+      farmArea: { lat: 0, lng: 0 }, delivery: { rangeKm: 20, minimumKg: 2, stepKg: 3 },
+    }, 201)).data
+    async function visible(point, radiusKm) {
+      const result = await request('POST', 'products/nearby', buyer, { center: point, radiusKm })
+      return result.data.some(row => row._id === crop._id)
+    }
+    assert.equal(await visible(center, 10), false)
+    assert.equal(await visible(center, 15), true)
+    assert.equal(await visible({ lat: 0.21, lng: 0 }, 50), false)
+    const [quote] = (await request('POST', 'orders/quote', buyer, { ids: [crop._id], center })).data
+    assert.equal(quote.minimumKg, 5)
+    assert.equal(quote.payment, 'online')
+    const payload = { center, deliveryAddress: 'Isolated test destination',
+      items: [{ productId: crop._id, quantityKg: 5, expectedPricePerKg: 20 }] }
+    await request('POST', 'orders', buyer, { ...payload, attemptId: randomUUID() }, 409)
+    const order = (await request('POST', 'orders', buyer, { ...payload,
+      attemptId: randomUUID(), paymentMethod: 'simulator', scenario: 'approve' }, 201)).data
+    const route = 'orders/' + order._id + '/status'
+    await request('PATCH', route, agent, { status: 'accepted' }, 403)
+    for (const status of ['accepted', 'packed', 'shipped', 'delivered']) {
+      await request('PATCH', route, farmer, { status, ...(status === 'shipped' &&
+        { shipment: { partner: 'Local carrier', trackingId: 'KM-123', revision: 0 } }) })
+    }
+    const read = async token => (await request('GET', 'orders/mine?orderId=' + order._id, token)).data[0]
+    assert.equal(await read(other), undefined)
+    const delivered = await read(buyer)
+    assert.equal(delivered.shipment.trackingId, 'KM-123')
+    assert.equal(delivered.settlement.state, 'held')
+    assert.equal(Date.parse(delivered.settlement.due) - Date.parse(delivered.statusHistory.find(e => e.status === 'delivered').at), 48*3600000)
+    const ticket = { orderId: order._id, kind: 'Complaint', message: 'Check delivery' }
+    await request('POST', 'orders/support', other, ticket, 404)
+    await request('POST', 'orders/support', buyer, ticket, 201)
+    await request('POST', 'orders/support', buyer, ticket, 409)
+    assert.equal((await read(farmer)).settlement.state, 'disputed')
+    assert.deepEqual((await request('GET', 'orders/support', farmer)).data, [])
+    const entry = (await request('GET', 'orders/support/queue', agent)).data.find(row => row.tickets.orderId === order._id)
+    const history = 'admin/accounts/' + entry._id + '/orders'
+    await request('GET', history, farmer, undefined, 403)
+    const summary = (await request('GET', history, agent)).data.find(row => row._id === order._id)
+    assert.equal(summary.totalAmount, 100)
+    for (const field of ['deliveryAddress', 'testPaymentId', 'buyer', 'shipment']) assert.equal(field in summary, false)
+    const answer = 'orders/support/' + entry.tickets._id
+    await request('PATCH', answer, agent, { reply: 'Checked' })
+    await request('PATCH', answer, agent, { reply: 'Duplicate' }, 409)
+    assert.equal((await read(farmer)).settlement.state, 'held')
+    await request('PATCH', route, buyer, { status: 'return_requested', reason: 'Quality issue' })
+    assert.equal((await read(buyer)).settlement.state, 'disputed')
+  })
 })

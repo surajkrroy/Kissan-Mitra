@@ -14,13 +14,17 @@ async function checkSite(origin) {
   if (result.environment !== 'staging' || !result.success || result.database !== 'connected') {
     throw Error('Expected a connected staging API')
   }
-  for (const path of ['/', '/login', '/marketplace', '/orders', '/order-tracking', '/checkout', '/farmer/dashboard']) {
+  for (const path of ['/', '/login', '/marketplace', '/orders', '/order-tracking', '/checkout', '/farmer/dashboard', '/admin/dashboard', '/support', '/about', '/profile', '/mandi-prices']) {
     const html = await (await read(path, 200, /text\/html/)).text()
     if (!html.includes('id="root"')) throw Error('Missing React root')
     if (path === '/') {
       const src = html.match(/src="(\/assets\/[\w.-]+\.js)"/)?.[1]
       if (!src) throw Error('Missing bundled JavaScript')
       const bundle = await (await read(src, 200, /javascript/)).text()
+      for (const label of ['Support desk', 'Delivery requirements', 'Marketplace terms', 'Order history']) {
+        assert.ok(bundle.includes(label), 'Missing release feature: ' + label)
+      }
+      assert.ok(!bundle.includes('Buyer dashboard'), 'Old buyer navigation is still deployed')
       if (!bundle.includes('Staging · Test orders only.')) throw Error('Missing staging frontend')
     }
   }
@@ -33,7 +37,9 @@ async function checkSite(origin) {
     assert.ok(Array.isArray(reviews.data) && Number.isInteger(reviews.total), 'Missing customer reviews')
   }
   await read('/api/v1/orders/payment-options', 401, /application\/json/)
-  await read('/api/v1/orders/mine', 401, /application\/json/)
+  for (const route of ['orders/mine', 'orders/support', 'orders/support/queue', 'admin/accounts', 'products/mine']) {
+    await read('/api/v1/' + route, 401, /application\/json/)
+  }
   await read('/api/v1/not-a-route', 404, /application\/json/)
 }
 
