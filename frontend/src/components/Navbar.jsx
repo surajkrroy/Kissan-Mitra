@@ -1,5 +1,5 @@
 import { InboxContext } from '../services/inbox'
-import { useContext } from 'react'
+import { useContext, useState, useRef } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { clearSession, SessionContext } from '../services/apiClient'
 import Icon from './Icon'
@@ -8,6 +8,8 @@ export default function Navbar() {
   const { unread } = useContext(InboxContext)
   const { user } = useContext(SessionContext)
   const { pathname, search } = useLocation()
+  const [expanded,setExpanded] = useState(false)
+  const toggle = useRef(null)
   const navigate = useNavigate()
   const farm = '/farmer/dashboard'
   const links = [['/', 'Home'], ['/marketplace', 'Marketplace'], ['/mandi-prices', 'Mandi Prices']]
@@ -20,25 +22,31 @@ export default function Navbar() {
     [farm + '?view=add', 'Add crop', 'Leaf'],
     [farm + '?view=orders', 'Orders'])
   if (user && ['farmer', 'buyer'].includes(user.role)) links.push(['/samples', 'Samples', 'Leaf'])
-  if (user && user.role !== 'admin') links.push(['/support','Help & complaints','Notifications'])
+  if (user && user.role !== 'admin') links.push(['/support','Help & complaints','About'])
   links.push(['/about', 'About'])
-  return <header className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
+  const primary = user?.role === 'farmer' ? [farm,farm+'?view=listings',farm+'?view=orders'] : ['/marketplace','/cart','/orders']
+  const compact = user && user.role !== 'admin'
+  const secondary = path => compact && !primary.includes(path) ? 'km-secondary' : ''
+  return <header onKeyDown={e=>{if(e.key==='Escape' && expanded){setExpanded(false);toggle.current?.focus()}}} className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
     <div className="km-container flex flex-wrap items-center justify-between gap-2 py-3 max-sm:px-3">
       <Link to="/" className="flex items-center gap-2 font-bold text-green-800">
         <img src="/favicon.svg" alt="" className="size-8 sm:size-11" />
         <span className="tracking-tight sm:text-xl">Kissan Mitra<small className="hidden text-[11px] font-medium tracking-normal sm:block">Farmers directly to buyers</small></span>
       </Link>
-      {user && user.role !== 'admin' && <form onSubmit={e => {
+      {user && user.role !== 'admin' && pathname !== '/marketplace' && pathname !== '/' && <form onSubmit={e => {
         e.preventDefault()
         navigate('/marketplace?' + new URLSearchParams(new FormData(e.currentTarget)))
       }} className="hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm md:flex md:w-1/3 xl:w-2/5">
         <Icon name="Search" /><input name="q" maxLength={100} type="search" className="w-full" aria-label="Search marketplace" placeholder="Search crops or locations" />
       </form>}
-      <nav aria-label="Main" className={'km-links ' + (user ? 'km-side' : 'km-public')}>
+      <nav aria-label="Main" id="km-navigation" onClick={e=>{if(e.target.closest('a'))setExpanded(false)}}
+        className={'km-links ' + (user ? 'km-side' : 'km-public') + (compact?' km-compact':'') + (expanded?' km-open':'')}>
+        {compact && <button ref={toggle} className="km-more" aria-expanded={expanded} aria-controls="km-navigation"
+          onClick={()=>setExpanded(!expanded)}>{expanded?'Close':'More'} <span aria-hidden="true">{expanded?'−':'+'}</span></button>}
         {links.map(([path, label, icon]) => path.startsWith(farm) ?
-          <Link key={path} to={path} aria-current={pathname + search === path ? 'page' : undefined}>
+          <Link key={path} className={secondary(path)} to={path} aria-current={pathname + search === path ? 'page' : undefined}>
             <Icon name={icon || label} />{label}
-          </Link> : <NavLink key={path} to={path}>
+          </Link> : <NavLink key={path} className={secondary(path)} to={path}>
           {(user || label === 'Cart') && <Icon name={icon || label} />}{label}
         </NavLink>)}
       </nav>

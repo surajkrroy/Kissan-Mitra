@@ -35,13 +35,14 @@ export function TopProducts({ products }) {
         <Link className="ml-2 text-sm font-semibold text-green-700" to="/marketplace?sort=stock">View all →</Link>
       </div>
     </div>
-    <div className="km-shelf" key={index}>{visible.map(product => <CropCard key={product._id} product={product} />)}</div>
+    <div className="km-shelf" onTouchStart={()=>setPaused(true)} key={index}>{visible.map(product => <CropCard key={product._id} product={product} />)}</div>
   </section>
 }
 
 const date = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
 
 export function MandiBoard() {
+  const [perKg,setPerKg] = useState(false)
   const [report, setReport] = useState(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -60,7 +61,13 @@ export function MandiBoard() {
       <h2 className="flex items-center gap-2 text-lg font-bold text-green-950"><Icon name="Mandi Prices" />Mandi prices</h2>
       <span className="rounded-lg bg-green-50 px-3 py-1 text-sm font-semibold text-green-800">मंडी भाव</span>
     </div>
-    <p className="mt-1 text-xs text-slate-600">Modal price per quintal (100 kg) · data.gov.in</p>
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <p className="text-xs text-slate-700">Modal price per {perKg?'kg':'quintal (100 kg)'} · data.gov.in</p>
+      <div role="group" aria-label="Mandi price unit" className="flex rounded-xl bg-white p-1">
+        {['₹/quintal','₹/kg'].map((unit,i)=><button key={unit} aria-pressed={perKg===Boolean(i)}
+          onClick={()=>setPerKg(Boolean(i))} className="min-h-10 rounded-lg px-4 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">{unit}</button>)}
+      </div>
+    </div>
     {report?.stale && <p role="status" className="mt-2 text-sm text-amber-800">Saved prices · feed unavailable</p>}
     {preview.length ? <ul className="mt-3 grid grid-flow-col auto-cols-[minmax(210px,1fr)] gap-3 overflow-x-auto pb-1">
       {preview.map((row, i) => <li key={i} className="flex items-center justify-between gap-2 rounded-xl bg-white p-3 shadow-xs">
@@ -69,7 +76,7 @@ export function MandiBoard() {
           <p className="truncate text-xs text-slate-600" title={row.market}>{row.market}, {row.state}</p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="font-bold text-green-700">₹{Number(row.modal).toLocaleString('en-IN')}</p>
+          <p className="font-bold text-green-700">₹{(Number(row.modal)/(perKg?100:1)).toLocaleString('en-IN',{maximumFractionDigits:2,minimumFractionDigits:perKg?2:0})}</p>
           <p className="text-xs text-slate-600">{date.format(new Date(row.date))}</p>
         </div>
       </li>)}

@@ -10,6 +10,7 @@ const fields = [['minPrice', 'Min ₹/kg'], ['maxPrice', 'Max ₹/kg'], ['minSto
 const input = 'mt-2 block min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-normal'
 
 export default function Marketplace() {
+  const [expanded,setExpanded] = useState(() => window.location.hash === '#nearby')
   const [params, setParams] = useSearchParams()
   useEffect(() => {
     if (window.location.hash === '#nearby') document.getElementById('nearby')?.scrollIntoView()
@@ -25,6 +26,7 @@ export default function Marketplace() {
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
   const category = categories.includes(params.get('category')) ? params.get('category') : ''
   const get = key => params.get(key) || ''
+  const activeFilters = fields.filter(([key]) => get(key)).length + Number(!!area) + Number(!!get('sort'))
   const query = new URLSearchParams({ page, sort: get('sort'), q: get('q').trim(), location: get('location').trim(), category })
   for (const [key] of fields) if (get(key)) query.set(key, get(key))
   const filters = query.toString()
@@ -75,10 +77,10 @@ export default function Marketplace() {
   return <main className="min-h-screen bg-[#f5f9f7] text-green-950">
     <div className="km-container py-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">Fresh produce marketplace</h1>
+        <h1 className="text-2xl font-bold sm:text-3xl">Fresh produce marketplace</h1>
         <Link to="/mandi-prices" className="flex items-center gap-2 text-sm font-semibold text-green-700"><Icon name="Mandi Prices" />Compare mandi prices →</Link>
       </div>
-      <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_245px] xl:grid-rows-[max-content_1fr]">
+      <div className="mt-4 grid items-start gap-3 xl:gap-5 xl:grid-cols-[minmax(0,1fr)_245px] xl:grid-rows-[max-content_1fr]">
         <div className="min-w-0">
           <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
             {[['q','Search crops','Search rice, wheat, tomato…'],['location','Farm location','Village or city']].map(([key,label,placeholder]) =>
@@ -88,16 +90,25 @@ export default function Marketplace() {
                   onChange={event => change(key, event.target.value)} className="min-w-0 flex-1 text-sm" />
               </label>)}
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
             {['', ...categories].map(name => <button key={name} aria-pressed={category === name}
               onClick={() => change('category', name)}
-              className="flex items-center gap-2 rounded-full border border-green-900/10 bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">
+              className="flex shrink-0 items-center gap-2 rounded-full border border-green-900/10 bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">
               {name ? <img className="size-6 rounded-full object-cover" src={'/crops/' + name.toLowerCase() + '.webp'} alt="" /> : <Icon name="Leaf" />}
               {name || 'All crops'}</button>)}
           </div>
         </div>
-        <aside className="rounded-2xl border border-green-900/10 bg-white p-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-          <div className="flex justify-between gap-2"><h2 className="font-bold">Filters</h2><button onClick={clear} className="text-sm font-semibold text-green-700">Clear all</button></div>
+        <aside className="rounded-2xl border border-green-900/10 bg-white px-4 py-1 xl:py-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="hidden font-bold xl:block">Filters</h2>
+            <button className="flex min-h-11 items-center gap-2 text-sm font-semibold xl:hidden"
+              aria-controls="market-filters" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+              <Icon name="Location"/>Filters &amp; distance {activeFilters > 0 && '('+activeFilters+')'}
+              <span aria-hidden="true">{expanded?'−':'+'}</span>
+            </button>
+            <button onClick={clear} className="min-h-11 text-sm font-semibold text-green-700">Clear all</button>
+          </div>
+          <div id="market-filters" className={expanded?'':'hidden xl:block'}>
           <div id="nearby" className="mt-4 scroll-mt-40 rounded-xl border border-green-900/10 bg-green-50/60 p-3">
             <label className="mb-3 block text-sm font-semibold">Distance range
               <select className={input} value={radius} onChange={e => {
@@ -122,7 +133,8 @@ export default function Marketplace() {
               <option value="price-low">Price · low to high</option><option value="price-high">Price · high to low</option>
             </select>
           </label>
-          <p className="mt-5 hidden rounded-xl bg-green-50 p-3 text-xs leading-relaxed text-green-900 xl:block">Compare farmer prices per kg. Divide the mandi price per quintal by 100 to get its price per kg.</p>
+          <button onClick={()=>setExpanded(false)} className="km-button mt-4 w-full xl:hidden">Show listings</button>
+          </div>
         </aside>
         <section className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-2">

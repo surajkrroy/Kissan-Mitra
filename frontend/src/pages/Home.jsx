@@ -22,31 +22,31 @@ export default function Home() {
   return <div className="bg-[#f6f8f5] text-[#172d25]">
     <main>
       <section className="km-hero">
-        <div className="km-container py-10 lg:py-12">
+        <div className="km-container py-7 sm:py-10 lg:py-12">
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.15em] text-green-700"><Icon name="Leaf" />Direct from Indian farms</p>
-          <h1 className="mt-4 text-4xl leading-[1.08] font-bold tracking-tight text-green-950 sm:text-5xl lg:text-6xl">Fresh crops, <br /><span className="text-green-700">straight from farmers.</span></h1>
-          <p className="mt-4 max-w-md text-sm text-green-950 sm:text-base">Compare mandi prices and buy directly from growers.</p>
+          <h1 className="mt-4 max-w-2xl font-display text-4xl leading-[1.04] font-bold tracking-tight text-green-950 sm:text-5xl lg:text-6xl">Fresh crops.<br /><span className="text-green-700">Direct from farms.</span></h1>
+          <p className="mt-4 max-w-md text-sm text-green-950 sm:text-base">Find nearby growers and compare their prices with mandi rates.</p>
           <form role="search" className="km-search" onSubmit={e => {
             e.preventDefault()
             navigate('/marketplace?' + new URLSearchParams(new FormData(e.currentTarget)))
           }}>
             <label><Icon name="Search" /><input name="q" aria-label="Search crops" type="search" maxLength={100} placeholder="Search rice, tomato, wheat…" /></label>
             <label><Icon name="Location" /><input name="location" maxLength={80} aria-label="Farm location" placeholder="Farm location" /></label>
-            <button className="km-button">Search</button>
+            <button className="km-button">Find crops →</button>
           </form>
-          <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-semibold text-green-900">
-            <Link to="/marketplace" className="km-button">Browse crops →</Link>
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-green-900">
+
             <Link to="/marketplace#nearby" className="km-button km-outline bg-white/80"><Icon name="Location" />Nearby crops</Link>
             {(!user || user.role === 'buyer') && <button onClick={openSetup} className="flex min-h-11 items-center gap-2 underline underline-offset-4"><Icon name="Mobile"/>Mobile &amp; location</button>}
             {(!user || user.role === 'farmer') && <Link to={user ? '/farmer/dashboard' : '/register?role=farmer'} className="km-button km-outline bg-white/80">Sell Your Crops</Link>}
           </div>
         </div>
       </section>
-      <div className="km-container pt-5 pb-10">
-        <MandiBoard />
+      <div className="km-container pb-10">
         {listings?.length ? <TopProducts products={listings} /> : <div className="my-6 rounded-xl border border-green-900/10 bg-white p-5">
           {listings === null ? 'Loading crops…' : listings === false ? <>Could not load listings. <button className="font-bold text-green-800 underline" onClick={() => { setListings(null); setAttempt(n => n + 1) }}>Try again</button></> : 'No crops in stock right now.'}
         </div>}
+        <div className="mb-7"><MandiBoard /></div>
         <h2 className="mb-4 text-xl font-bold">Browse by category</h2>
         <nav className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Crop categories">
           {categories.map(name => <Link key={name} to={'/marketplace?category=' + name} className="flex items-center gap-2 rounded-xl border border-green-900/10 bg-white p-2 text-sm font-semibold hover:border-green-600">

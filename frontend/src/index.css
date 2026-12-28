@@ -73,7 +73,7 @@
     }
     .km-side a { @apply min-h-12 rounded-xl border-0 px-4; }
     .km-side a:is(:hover,[aria-current]) { @apply bg-emerald-700 text-white; }
-    .km-side::after { content: 'Kissan Mitra'; margin-top: auto; padding: 1rem; font-weight: bold; }
+
   }
 }
 
@@ -85,6 +85,25 @@
     container-type: inline-size;
   }
   @container (width < 75px) { .km-no-photo span { display: none; } }
+  .km-more { display:none; }
+  @media (max-width: 1023px) {
+    .km-compact { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; max-height:60dvh; overflow-y:auto; }
+    .km-compact a,.km-more { display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:.75rem; gap:.25rem; min-height:3.6rem; border-radius:.65rem; text-align:center; padding:.25rem; }
+    .km-compact a[aria-current],.km-more[aria-expanded=true] { background:var(--color-green-50); color:var(--color-green-800); }
+    .km-more { flex-direction:column-reverse; grid-column:4; grid-row:1; color:var(--color-green-800); }
+    .km-more span { font-size:1.35rem; line-height:1.25rem; }
+    .km-compact .km-secondary { display:none; order:1; }
+    .km-open .km-secondary { display:flex; }
+  }
+  @media (max-width: 640px) {
+    .km-hero { background:linear-gradient(0deg,#fcfaee 0%,#fcfaee 52%,#fcfaeec4 69%,#fcfaee88),url('/harvest.webp') right top / cover; }
+    .km-welcome { background-image:linear-gradient(90deg,#fcfaee 5%,#fcfaeedb 55%,#fcfaee30),url('/harvest.webp'); }
+    .km-search input {font-size:1rem;}
+    .km-shelf {scroll-snap-type:x proximity;}
+    .km-shelf article {scroll-snap-align:start;}
+  }
+}
+@layer components {
   .km-buyer {
     background: linear-gradient(90deg,#073a30 15%,#073a30eb 45%,#073a3000 95%),
       url('/fields.svg') right 59% / max(55%, 400px) auto no-repeat #073a30;
@@ -93,3 +112,4 @@
     .km-buyer { background-image: linear-gradient(90deg,#073a30 5%,#073a30ce 65%,#073a3060),url('/fields.svg'); }
   }
 }
+
