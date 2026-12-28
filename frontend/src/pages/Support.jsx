@@ -39,7 +39,7 @@ export function BuyerProfile({person,back}) {
       </article>)}</Results>}
   </section>
 }
-export default function Support({admin=false,closed=false}) {
+export default function Support({admin=false,closed=false,group}) {
   const [params]=useSearchParams()
   const orderId=params.get('order') || undefined
   const [revision,setRevision]=useState(0)
@@ -68,7 +68,7 @@ export default function Support({admin=false,closed=false}) {
       <button className="km-button" disabled={busy}>Send request</button>
     </form>}
     <p className="mt-3" role="status">{feedback}</p>
-    <Results key={revision} path={'/orders/support'+(admin?'/queue':'')+'?closed='+Number(closed)}>{rows=>rows.map(row=>{
+    <Results key={revision} path={'/orders/support'+(admin?'/queue':'')+'?closed='+Number(closed)+(admin?'&group='+group:'')}>{rows=>rows.map(row=>{
       const t=admin?row.tickets:row
       return <article className="km-panel wrap-anywhere" key={t._id}>
         <div className="flex flex-wrap justify-between gap-2">

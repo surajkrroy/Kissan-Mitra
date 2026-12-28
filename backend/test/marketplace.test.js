@@ -967,7 +967,27 @@ test('order and inventory lifecycle', {
     assert.equal(summary.totalAmount, 100)
     for (const field of ['deliveryAddress', 'testPaymentId', 'buyer', 'shipment']) assert.equal(field in summary, false)
     const answer = 'orders/support/' + entry.tickets._id
+    for (const name of ['payments','activity','workload']) {
+      await request('GET','admin/'+name,buyer,undefined,403)
+      await request('GET','admin/'+name,farmer,undefined,403)
+      await request('GET','admin/'+name,null,undefined,401)
+    }
+    const workload = (await request('GET','admin/workload',agent)).data
+    assert.ok(workload.complaints >= 1)
+    const rows = (await request('GET','admin/payments',agent)).data
+    assert.ok(rows.some(row=>row._id==='Simulator' && row.value>=10000))
+    assert.ok(rows.some(row=>row._id==='COD'))
+    assert.ok(!JSON.stringify(rows).includes(order._id))
+    const queueFor = async group => (await request('GET','orders/support/queue?group='+group,agent)).data
+    assert.ok((await queueFor('complaints')).some(row=>row.tickets.orderId===order._id))
+    assert.ok(!(await queueFor('help')).some(row=>row.tickets.orderId===order._id))
     await request('PATCH', answer, agent, { reply: 'Checked' })
+    const historyRows = (await request('GET','admin/activity?page=1',agent)).data
+    assert.ok(historyRows.some(row=>row.action==='Complaint closed' && row.ref===entry.tickets._id.slice(-6)))
+    assert.ok(historyRows.some(row=>row.action==='Farmer approved'))
+    assert.ok(historyRows.some(row=>row.action==='Farmer rejected'))
+    assert.deepEqual(Object.keys(historyRows[0]).sort(),['action','actor','at','ref'])
+    await request('GET','admin/activity?page=-1',agent,undefined,400)
     await request('PATCH', answer, agent, { reply: 'Duplicate' }, 409)
     assert.equal((await read(farmer)).settlement.state, 'held')
     await request('PATCH', route, buyer, { status: 'return_requested', reason: 'Quality issue' })

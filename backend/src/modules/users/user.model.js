@@ -48,6 +48,13 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    reviewHistory: {
+      type: [new mongoose.Schema({
+        request: mongoose.Schema.Types.ObjectId, actor: mongoose.Schema.Types.ObjectId,
+        at: Date, decision: { type:String, enum:['approved','rejected'] },
+      }, { _id:false })],
+      select:false, default:undefined,
+    },
     tickets: {
       type: [new mongoose.Schema({
         kind: String, message: String, createdAt: Date, closed: Boolean,

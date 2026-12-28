@@ -15,7 +15,9 @@ test('buyer, farmer and support navigation and delivery disclosures',async t=>{
   const nav=role=>renderToStaticMarkup(el(MemoryRouter,null,el(SessionContext.Provider,{value:{user:{role,name:'Test'}}},el(InboxContext.Provider,{value:{unread:0}},el(Navbar)))))
   assert.match(nav('buyer'),/Order history/)
   assert.doesNotMatch(nav('buyer'),/Dashboard|Analytics/)
-  assert.match(nav('admin'),/Support desk/)
+  const adminNav=nav('admin').split('<nav ')[1].split('</nav>')[0]
+  assert.equal((adminNav.match(/<a /g)||[]).length,6)
+  for (const label of ['Overview','Complaints','User Support','Verification','Payment &amp; Refund Reports','Activity History']) assert.ok(adminNav.includes(label))
   assert.doesNotMatch(nav('admin'),/All Orders|href="\/orders"|href="\/notifications"/)
   assert.match(nav('farmer'),/My listings/)
   const form={paymentMode:'cod',delivery:{rangeKm:30,minimumKg:2,stepKg:3}}

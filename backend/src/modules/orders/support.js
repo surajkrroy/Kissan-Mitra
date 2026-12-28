@@ -30,10 +30,15 @@ router.post('/', members, wrap(async(req,res) => {
 }))
 router.get('/queue', staff, wrap(async(req,res) => {
   const closed = req.query.closed === '1'
+  const group = req.query.group
+  if (group !== undefined && !['complaints','help'].includes(group))
+    return res.status(400).json({message:'Invalid support group.'})
+  const filter = { 'tickets.closed':closed }
+  if (group) filter['tickets.kind'] = group === 'help' ? 'Help' : { $in:['Complaint','Report'] }
   const page = Number(req.query.page || 1)
   if (!Number.isInteger(page) || page < 1 || page > 100000) return res.sendStatus(400)
   const data = await User.aggregate([
-    {$match:{'tickets.closed':closed}}, {$unwind:'$tickets'}, {$match:{'tickets.closed':closed}},
+    {$match:{'tickets.closed':closed}}, {$unwind:'$tickets'}, {$match:filter},
     {$sort:{'tickets.createdAt':closed ? -1 : 1,'tickets._id':1}},
     {$skip:(page-1)*20},{$limit:21},{$project:{name:1,role:1,tickets:1}}
   ])

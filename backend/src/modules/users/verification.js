@@ -80,12 +80,13 @@ const decide = asyncHandler(async (req, res) => {
       (decision === 'approved' ? checked !== true : !reasons.includes(reason))) {
     return res.status(422).json({ message: 'Confirm the manual check or choose a rejection reason.' })
   }
+  const at = new Date()
   const result = await User.updateOne({
     _id: req.params.id, role: 'farmer', isActive: true,
     'verification._id': req.params.requestId, 'verification.status': 'pending',
-  }, { $set: {
+  }, { $push: { reviewHistory: { request:req.params.requestId, actor:req.user.id, at, decision } }, $set: {
     'verification.status': decision,
-    'verification.reviewedAt': new Date(),
+    'verification.reviewedAt': at,
     'verification.reviewedBy': req.user.id,
     ...(decision === 'rejected' && { 'verification.reason': reason }),
   } }, { runValidators: true })

@@ -1,3 +1,6 @@
+import { Link, useLocation } from 'react-router-dom'
+import { adminPath, currentSection } from '../services/adminSections'
+import Icon from '../components/Icon'
 import { ReviewQueue } from '../components/FarmerReview'
 import { SessionContext } from '../services/apiClient'
 import { useContext, useEffect, useState } from 'react'
@@ -11,33 +14,6 @@ const metrics = [
   ['buyers', 'Buyers'],
 ]
 const button = 'rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 disabled:opacity-40'
-
-function Overview({ revision }) {
-  const [counts, setCounts] = useState(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    apiRequest('/admin/overview', { signal: controller.signal })
-      .then(({ data }) => {
-        setCounts(data)
-        setFailed(false)
-      })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
-    return () => controller.abort()
-  }, [revision])
-
-  if (failed) return <p role="alert" className="mt-5">Totals unavailable. Refresh to retry.</p>
-  return (
-    <dl className="mt-6 grid grid-cols-2 gap-y-5 sm:grid-cols-4">
-      {metrics.map(([key, label]) => (
-        <div key={key} className="border-l border-green-700 pl-4 first:border-0 first:pl-0 max-sm:odd:border-0 max-sm:odd:pl-0">
-          <dt className="text-sm text-green-100">{label}</dt>
-          <dd className="mt-1 text-3xl font-bold tabular-nums">{counts?.[key]?.toLocaleString('en-IN') ?? '—'}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
 
 function Directory(){
   const [query,setQuery]=useState('')
@@ -56,37 +32,102 @@ function Directory(){
   </section>
 }
 
-export default function AdminDashboard() {
-  const { user } = useContext(SessionContext)
-  const tabs = ['Open requests', 'Closed requests', 'Profiles', 'Reports']
-  if (user.farmerVerification) tabs.push('Farmer reviews')
-  const [tab, setTab] = useState('Open requests')
-  const [revision, setRevision] = useState(0)
-  const [reload, setReload] = useState(0)
-  const update = () => setRevision(value => value + 1)
-  return (
-    <main className="min-h-screen bg-gray-50 px-4 py-8 text-gray-900">
-      <div className="mx-auto max-w-5xl">
-        <header className="rounded-2xl bg-green-950 p-5 text-white sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-bold sm:text-3xl">Support desk</h1>
-            <button className={button} onClick={() => { update(); setReload(value => value + 1) }}>Refresh</button>
-          </div>
-          {tab === 'Reports' && <Overview revision={revision} />}
-        </header>
-        <div className="mt-6 flex flex-wrap gap-5 border-b border-gray-200">
-          {tabs.map(name => (
-            <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
-              className="border-b-2 border-transparent pb-3 font-semibold text-gray-600 aria-pressed:border-green-700 aria-pressed:text-green-800">
-              {name}
-            </button>
-          ))}
-        </div>
-        <div key={reload}>
-          {tab === 'Farmer reviews' ? <ReviewQueue onUpdate={update} /> : tab === 'Profiles' ? <Directory/> :
-            tab !== 'Reports' && <Support key={tab} admin closed={tab === 'Closed requests'} />}
-        </div>
+function Data({path,children}) {
+  const [result,setResult]=useState(null)
+  useEffect(()=>{
+    const controller=new AbortController()
+    apiRequest('/admin/'+path,{signal:controller.signal}).then(setResult)
+      .catch(err=>{if(!controller.signal.aborted)setResult({error:err.message})})
+    return ()=>controller.abort()
+  },[path])
+  if(!result)return <p className="py-5" role="status">Loading…</p>
+  if(result.error)return <p className="py-5 text-red-800" role="alert">{result.error}</p>
+  return children(result.data)
+}
+
+function Overview({enabled}){
+  return <>
+    <Data path="overview">{counts=><dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {metrics.map(([key,label])=><div className="km-panel" key={key}>
+        <dt className="text-sm text-slate-600">{label}</dt>
+        <dd className="mt-2 text-3xl font-bold tabular-nums">{counts[key].toLocaleString('en-IN')}</dd>
+      </div>)}
+    </dl>}</Data>
+    <h2 className="mb-3 mt-7 text-xl font-bold">Work queue</h2>
+    <Data path="workload">{counts=><div className="km-panel divide-y divide-green-900/10 py-1 sm:py-2">
+      {[['complaints','Notifications','Open complaints & reports'],['support','Profile','Help requests'],['verification','Leaf','Pending farmer reviews']].map(([key,icon,label])=>
+        <Link key={key} to={adminPath(key)} className="flex items-center gap-3 py-5 font-semibold hover:text-green-600">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-700"><Icon name={icon}/></span>
+          {label}<span className="ml-auto">{key==='verification'&&!enabled?'Disabled':counts[key]}</span> →
+        </Link>)}
+    </div>}</Data>
+  </>
+}
+
+function Requests({help}){
+  const [filter,setFilter]=useState('Open')
+  return <>
+    <div className="flex flex-wrap gap-2">
+      {(help?['Open','Closed','Profiles']:['Open','Closed']).map(label=><button key={label}
+        className="km-button km-outline bg-white aria-pressed:bg-green-800 aria-pressed:text-white"
+        aria-pressed={filter===label} onClick={()=>setFilter(label)}>{label}</button>)}
+    </div>
+    {filter==='Profiles'?<Directory/>:<Support key={filter} admin group={help?'help':'complaints'} closed={filter==='Closed'}/>}
+  </>
+}
+
+const rupees = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'})
+function Payments(){
+  return <Data path="payments">{rows=><div className="space-y-5">
+    <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">All-time order values include cancellations. COD collections are unverified. Online amounts are tests. A return does not confirm a refund.</p>
+    {!rows.length && <p className="km-panel">No orders recorded.</p>}
+    {rows.map(row=><section key={row._id} className="km-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+        <h2 className="text-lg font-bold">{row._id} · {row.orders} {row.orders===1?'order':'orders'}</h2>
+        <strong className="text-xl tabular-nums">{rupees.format(row.value/100)}</strong>
       </div>
-    </main>
-  )
+      <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {['Delivered','Cancelled','Open returns','Returned'].map((label,i)=><div key={label}>
+          <dt className="text-sm text-slate-600">{label}</dt><dd className="text-xl font-semibold">{[row.delivered,row.cancelled,row.openReturns,row.returned][i]}</dd>
+        </div>)}
+      </dl>
+      <p className="mt-4 text-sm text-slate-600">{row._id==='UPI Lab'?
+        'Demo refunds · Pending '+rupees.format(row.pending/100)+' · Confirmed '+rupees.format(row.confirmed/100):
+        'Refund confirmations are unavailable for this method.'}</p>
+    </section>)}
+  </div>}</Data>
+}
+
+function Activity(){
+  return <div className="km-panel">
+    <p className="text-sm text-slate-600">Recorded support replies and farmer verification decisions · India time</p>
+    <Results path="/admin/activity?view=recent">{rows=>rows.map(row=>
+      <article key={row.at+row.ref+row.action} className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 py-4">
+        <div><h2 className="font-semibold">{row.action}</h2>
+          <p className="mt-1 text-xs text-slate-600">Request #{row.ref} · Admin #{row.actor}</p></div>
+        <time className="text-sm text-slate-600" dateTime={row.at}>{new Date(row.at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'})}</time>
+      </article>)}</Results>
+  </div>
+}
+
+export default function AdminDashboard(){
+  const {user}=useContext(SessionContext)
+  const [section,label]=currentSection(useLocation().search)
+  const [revision,setRevision]=useState(0)
+  return <main className="min-h-screen bg-[#f5f9f7] px-4 py-7 text-green-950 sm:px-8">
+    <div className="mx-auto max-w-5xl">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-green-950 p-6 text-white">
+        <h1 className="text-2xl font-bold sm:text-3xl">{label}</h1>
+        <button className={button+' min-h-10'} onClick={()=>setRevision(n=>n+1)}>Refresh</button>
+      </header>
+      <div key={section+revision}>
+        {section==='overview' && <Overview enabled={user.farmerVerification}/>}
+        {section==='complaints' && <Requests help={false}/>}
+        {section==='support' && <Requests help/>}
+        {section==='verification' && (user.farmerVerification?<ReviewQueue onUpdate={()=>setRevision(n=>n+1)}/>:<p className="km-panel">Farmer verification is disabled in this environment.</p>)}
+        {section==='payments' && <Payments/>}
+        {section==='activity' && <Activity/>}
+      </div>
+    </div>
+  </main>
 }

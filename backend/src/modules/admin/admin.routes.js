@@ -24,6 +24,11 @@ router.get("/overview", asyncHandler(async (req, res) => {
   res.json({ success: true, data: { buyers, farmers, listings, openOrders } });
 }));
 
+const reports = require("./reports");
+router.get("/workload", reports.workload);
+router.get("/payments", reports.payments);
+router.get("/activity", reports.activity);
+
 function directory(model, fields, searchFields, filterField, allowed) {
   return asyncHandler(async (req, res) => {
     const page = Number(req.query.page ?? 1);
