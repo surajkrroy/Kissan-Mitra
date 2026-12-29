@@ -29,7 +29,7 @@ export function TopProducts({ products }) {
       <div className="flex items-center gap-2">
         {count > 1 && <>
           <button className="km-control" aria-label="Previous slide" onClick={() => move(-1)}>←</button>
-          <button className="km-control text-xs" aria-label={paused ? 'Play slides' : 'Pause slides'} onClick={() => { setHover(false); setPaused(!paused) }}>{paused ? '▶' : 'Ⅱ'}</button>
+          <button className="km-control text-xs" aria-label={paused ? 'Play slides' : 'Pause slides'} onClick={() => { setHover(false); setPaused(!paused) }}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d={paused?'M3 1L15 8L3 15Z':'M3 2H6V14H3ZM10 2H13V14H10Z'}/></svg></button>
           <button className="km-control" aria-label="Next slide" onClick={() => move(1)}>→</button>
         </>}
         <Link className="ml-2 text-sm font-semibold text-green-700" to="/marketplace?sort=stock">View all →</Link>

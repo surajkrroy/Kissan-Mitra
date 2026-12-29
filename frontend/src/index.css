@@ -48,9 +48,9 @@
   .km-welcome { background-size: cover, 56% auto; background-position: center,right 27%; }
   .km-hero {
     @apply relative isolate overflow-hidden rounded-3xl bg-green-950;
-    background-image: linear-gradient(95deg,#063c30 4%,#083d30 36%,#083d30d9 45%,transparent 73%),url('/harvest.webp');
+    background-image: linear-gradient(90deg,#063c30 4%,#083d30 39%,#083d30ce 48%,transparent 74%),url('/harvest.webp');
     background-position: center, right 22%;
-    background-size: cover, max(62%,700px) auto;
+    background-size: cover, max(62%,850px) auto;
     background-repeat: no-repeat;
   }
   .km-hero-link { @apply inline-flex min-h-11 items-center gap-1.5 text-sm text-white hover:underline underline-offset-4; }
@@ -61,7 +61,7 @@
     .km-hero { background-image:linear-gradient(90deg,#083d30 2%,#083d30de 42%,#083d3038),url('/harvest.webp'); background-size:cover,cover; background-position:center,60% top; }
   }
   @media (max-width: 639px) {
-    .km-hero { background-image:linear-gradient(0deg,#063c30 0%,#063c30 56%,#063c30bb 73%,#063c300a),linear-gradient(90deg,#063c30ae,transparent),url('/harvest.webp');background-size:cover,cover,100% auto;background-position:top; }
+    .km-hero { background-image:linear-gradient(0deg,#063c30 0%,#063c30 65%,#063c30bb 76%,#063c300a),linear-gradient(90deg,#063c30ae,transparent),url('/harvest.webp');background-size:cover,cover,100% auto;background-position:top; }
     .km-hero > div { padding-top: clamp(6rem,26vw,9rem); }
     .km-hero-link { font-size:.8125rem; }
   }
