@@ -21,7 +21,7 @@ async function checkSite(origin) {
       const src = html.match(/src="(\/assets\/[\w.-]+\.js)"/)?.[1]
       if (!src) throw Error('Missing bundled JavaScript')
       const bundle = await (await read(src, 200, /javascript/)).text()
-      for (const label of ['Support desk', 'Delivery requirements', 'Marketplace terms', 'Order history']) {
+      for (const label of ['Support desk', 'Delivery requirements', 'Marketplace terms', 'Order history', 'Payment & Refund Reports', 'Farmer settlement', 'Eligible after 48 hours']) {
         assert.ok(bundle.includes(label), 'Missing release feature: ' + label)
       }
       assert.ok(!bundle.includes('Buyer dashboard'), 'Old buyer navigation is still deployed')
@@ -37,7 +37,7 @@ async function checkSite(origin) {
     assert.ok(Array.isArray(reviews.data) && Number.isInteger(reviews.total), 'Missing customer reviews')
   }
   await read('/api/v1/orders/payment-options', 401, /application\/json/)
-  for (const route of ['orders/mine', 'orders/support', 'orders/support/queue', 'admin/accounts', 'products/mine']) {
+  for (const route of ['orders/mine', 'orders/support', 'orders/support/queue', 'admin/accounts', 'admin/payments', 'admin/workload', 'admin/activity', 'products/mine']) {
     await read('/api/v1/' + route, 401, /application\/json/)
   }
   await read('/api/v1/not-a-route', 404, /application\/json/)
