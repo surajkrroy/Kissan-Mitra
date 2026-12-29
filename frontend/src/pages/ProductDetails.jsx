@@ -1,4 +1,5 @@
-import { Terms } from '../components/Delivery'
+import { useQuote } from '../services/useQuote'
+import { Terms, Destination } from '../components/Delivery'
 import { CustomerReviews } from '../components/CustomerReviews'
 import CropCard, { CropImage, SaveCrop } from '../components/CropCard'
 import Icon from '../components/Icon'
@@ -29,7 +30,9 @@ function ProductView({ id }) {
     return () => { active = false }
   }, [product])
 
-  const [quantity, setQuantity] = useState(1)
+  const [chosen, setQuantity] = useState(null)
+  const {area,setArea,rows,error:quoteError} = useQuote(user?.role==='buyer' && product?.delivery ? [id] : [])
+  const delivery = rows?.[0]
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -58,7 +61,7 @@ function ProductView({ id }) {
   }, [id])
 
   function addToCart(goToCheckout = false) {
-    if (!product) return
+    if (!product || !valid) return
 
     setError('')
 
@@ -105,6 +108,8 @@ function ProductView({ id }) {
         farmer: product.farmer?.name || 'Registered Farmer',
         location: product.location,
         category: product.category,
+        paymentMode: product.paymentMode,
+        delivery: product.delivery,
         imageUrl: product.imageUrl || '',
       }
 
@@ -154,10 +159,13 @@ function ProductView({ id }) {
 
   const stock = Number(product.quantityKg) || 0
   const price = Number(product.pricePerKg) || 0
-  const inCart = readCart(key).find(row => row.id === id)?.quantity || 0
+  const cart = readCart(key)
+  const inCart = cart.find(row => row.id === id)?.quantity || 0
   const available = Math.max(0, Math.floor(stock) - inCart)
+  const minimum = Math.max(1,(delivery?.minimumKg || product.delivery?.minimumKg || 1)-inCart)
+  const quantity = chosen ?? minimum
   const valid = product.status === 'active' && Number.isInteger(Number(quantity)) &&
-    Number(quantity) > 0 && Number(quantity) <= available
+    Number(quantity) >= minimum && Number(quantity) <= available
   const buyer = !user || user.role === 'buyer'
   const total = Math.round(price * 100) * Number(quantity) / 100
   const categoryPath = '/marketplace?category=' + encodeURIComponent(product.category)
@@ -167,28 +175,28 @@ function ProductView({ id }) {
     setError('')
   }
 
-  return <main className="min-h-screen bg-[#f5f9f7] text-green-950">
+  return <main className="min-h-screen bg-[#f7f9f6] text-green-950">
     <div className="km-container py-7">
       <nav className="mb-5 flex flex-wrap gap-3 text-sm font-semibold text-green-700" aria-label="Breadcrumb">
         <Link to={'/marketplace' + market}>← Back to Marketplace</Link>
         <span aria-hidden="true">/</span><Link to={categoryPath}>{product.category}</Link>
       </nav>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="grid min-w-0 gap-6 rounded-2xl border border-green-900/10 bg-white p-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="km-panel grid gap-5 md:grid-cols-2">
           <div className="relative min-w-0">
             <SaveCrop product={product} />
-            <CropImage product={product} className="aspect-[5/4] w-full rounded-xl object-cover" />
+            <CropImage product={product} className="aspect-[5/4] w-full rounded-2xl md:aspect-square object-cover" />
           </div>
           <div className="min-w-0 wrap-anywhere">
             <span className="inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">{product.category}</span>
-            <h1 className="mt-3 text-3xl font-bold">{product.name}</h1>
-            <Terms product={product}/>
+            <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{product.name}</h1>
             <p className="my-4 text-3xl font-bold text-green-700">₹{price.toFixed(2)} <span className="text-base font-normal">/ kg</span></p>
             <dl className="grid grid-cols-2 gap-4 border-y border-slate-100 py-4 text-sm">
               <div><dt className="text-slate-600">Available stock</dt><dd className="mt-1 font-bold">{stock} kg</dd></div>
               <div><dt className="text-slate-600">Harvest date</dt><dd className="mt-1 font-bold">{product.harvestDate ?
                 new Date(product.harvestDate).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' }) : 'Not listed'}</dd></div>
             </dl>
+            <Terms product={product}/>
             <h2 className="mt-4 font-bold">About this crop</h2>
             <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-slate-600">{product.description || 'No description supplied.'}</p>
           </div>
@@ -202,30 +210,45 @@ function ProductView({ id }) {
             <Link className="text-sm font-semibold text-green-700" to={'/marketplace?location=' + encodeURIComponent(product.location)}>More from this area →</Link>
           </section>
         </div>
-        <aside className="rounded-2xl border border-green-900/10 bg-white p-5 shadow-xs">
+        <aside className="km-panel overflow-hidden p-0 sm:p-0">
+          <h2 className="flex items-center gap-3 bg-green-950 px-5 py-4 text-lg font-semibold text-white"><Icon name="Cart"/>Order options</h2>
+          <div className="p-5">
           {buyer ? <>
+            {product.delivery && user && <div className="mb-4 space-y-2 text-sm">
+              {area ? <details className="rounded-xl border border-green-900/10 px-3 py-2">
+                <summary className="cursor-pointer py-1 font-semibold text-green-800">Change delivery area</summary>
+                <Destination area={area} setArea={setArea}/>
+              </details> : <Destination area={area} setArea={setArea}/>}
+              <p role="status" className="font-medium">{quoteError || delivery?.issue || (delivery?.distanceKm!=null ? 'About '+delivery.distanceKm+' km away · Minimum '+delivery.minimumKg+' kg' : delivery ? 'Review delivery at checkout.' : 'Checking delivery…')}</p>
+            </div>}
             <label htmlFor="kg" className="font-bold">Quantity (kg)</label>
             <div className="my-3 flex items-center overflow-hidden rounded-xl border border-slate-200">
               <button className="size-12 bg-green-50 text-xl disabled:opacity-40" aria-label="Decrease quantity"
-                disabled={!available || quantity <= 1} onClick={() => change(Math.max(1, Math.floor(Number(quantity)) - 1))}>−</button>
-              <input id="kg" className="min-w-0 flex-1 text-center font-bold" type="number" min="1" step="1"
+                disabled={!available || quantity <= minimum} onClick={() => change(Math.max(minimum, Math.floor(Number(quantity)) - 1))}>−</button>
+              <input id="kg" className="min-w-0 flex-1 text-center font-bold" type="number" min={minimum} step="1"
                 max={available} value={quantity} disabled={!available} onChange={e => change(e.target.value)} />
               <button className="size-12 bg-green-50 text-xl disabled:opacity-40" aria-label="Increase quantity"
-                disabled={!available || quantity >= available} onClick={() => change(Math.min(available, Math.max(1, Math.floor(Number(quantity)) + 1)))}>+</button>
+                disabled={!available || quantity >= available} onClick={() => change(Math.min(available, Math.max(minimum, Math.floor(Number(quantity)) + 1)))}>+</button>
+            </div>
+            <div className="mb-3 flex flex-wrap gap-2">
+              {[...new Set([minimum,5,10,25])].filter(n=>n>=minimum && n<=available).map(n=>
+                <button key={n} aria-pressed={Number(quantity)===n} onClick={()=>change(n)}
+                  className="min-h-11 rounded-xl border border-green-900/15 px-3 text-sm font-semibold aria-pressed:border-green-700 aria-pressed:bg-green-50">{n} kg</button>)}
             </div>
             <p className="text-sm text-slate-600">{inCart} kg in cart · {available} kg can be added</p>
             {inCart > 0 && <Link to="/cart" className="text-sm font-semibold underline">Review cart</Link>}
-            {!valid && <p className="mt-2 text-sm text-amber-800">{available ? 'Enter whole kilograms within the available stock.' : 'No more whole kilograms available.'}</p>}
-            <div className="my-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-5">
+            {!valid && <p className="mt-2 text-sm text-amber-800">{available >= minimum ? 'Choose '+minimum+'–'+available+' kg in whole kilograms.' : 'Insufficient stock for this quantity.'}</p>}
+            <div className="my-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-green-50 p-4">
               <span>Subtotal</span><output aria-live="polite" className="text-2xl font-bold text-green-800">{valid ? '₹' + total.toFixed(2) : '—'}</output>
             </div>
             {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
             <button className="km-button w-full disabled:opacity-50" onClick={() => addToCart(false)} disabled={!valid}><Icon name="Cart" />Add to Cart</button>
-            <button className="km-button km-outline mt-3 w-full disabled:opacity-50" onClick={() => addToCart(true)} disabled={!valid}>Buy Now</button>
+            <button className="km-button km-outline mt-3 w-full disabled:opacity-50" onClick={() => addToCart(true)} disabled={!valid}>{cart.length ? 'Add & review checkout' : 'Buy now'} →</button>
             {stock >= 1 && product.paymentMode !== 'online' && !(product.delivery?.minimumKg > 10) && <Link className="km-button mt-3 w-full bg-green-50 text-green-900 hover:bg-green-100"
               to={'/request-sample?product=' + id}><Icon name="Leaf" />Request sample</Link>}
           </> : <p>Only buyers can place an order.</p>}
           <Link className="mt-5 flex items-center gap-2 text-sm font-semibold text-green-700" to="/mandi-prices"><Icon name="Mandi Prices" />Check mandi prices →</Link>
+          </div>
         </aside>
       </div>
       <CustomerReviews id={id} />

@@ -1,3 +1,5 @@
+import { useQuote } from '../services/useQuote'
+import { Destination } from '../components/Delivery'
 import { ReviewHeader, OrderReview } from "../components/OrderReview"
 import Icon from "../components/Icon"
 import { currency } from "../services/purchases"
@@ -12,6 +14,10 @@ function Cart() {
   const key = cartKey(user)
   const [cartItems, setCartItems] = useState(() => readCart(key))
 
+  const {area,setArea,rows,error:quoteError} = useQuote(user?.role==='buyer' ? cartItems.map(item=>item.id) : [])
+  const [error,setError] = useState('')
+  const limited = rows?.some(row=>row.rangeKm)
+  const incompatible = rows?.some(row=>row.payment==='online') && rows.some(row=>row.payment==='cod')
   useEffect(() => {
     function sync(event) {
       if (event.key === key || event.key === null) setCartItems(readCart(key))
@@ -22,8 +28,11 @@ function Cart() {
 
 
   const saveCart = (updatedCart) => {
-    setCartItems(updatedCart)
-    localStorage.setItem(key, JSON.stringify(updatedCart))
+    try {
+      localStorage.setItem(key, JSON.stringify(updatedCart))
+      setCartItems(updatedCart)
+      setError('')
+    } catch { setError('Unable to save changes. Check browser storage.') }
   }
 
   const updateQuantity = (id, change) => {
@@ -32,7 +41,7 @@ function Cart() {
         if (String(item.id) !== String(id)) return item
 
         const nextQuantity = Number(item.quantity) + change
-        const maxStock = Number(item.stock ?? item.quantityKg ?? Infinity)
+        const maxStock = Number(rows?.find(q=>q.id===item.id)?.stock ?? item.stock ?? item.quantityKg ?? Infinity)
 
         if (change > 0 && nextQuantity > maxStock) {
           return item
@@ -57,21 +66,26 @@ function Cart() {
     0
   )
 
-  return <main className="min-h-screen bg-[#f4f8f5] py-7 text-green-950">
+  return <main className="min-h-screen bg-[#f7f9f6] py-7 text-green-950">
     <div className="km-container">
       <ReviewHeader />
       {!cartItems.length ? <section className="km-panel text-center">
         <span className="mx-auto grid size-14 place-items-center rounded-full bg-green-100"><Icon name="Cart"/></span>
         <h2 className="my-5 text-2xl font-bold">Your cart is empty</h2>
         <Link to="/marketplace" className="km-button">Explore Marketplace →</Link>
-      </section> : <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_350px]">
+      </section> : <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="km-panel">
-          <h2 className="text-xl font-bold">Selected crops ({cartItems.length})</h2>
+          <h2 className="flex items-center gap-3 text-xl font-bold"><Icon name="Leaf"/>Selected crops <span className="rounded-full bg-green-50 px-3 py-1 text-sm">{cartItems.length}</span></h2>
+          {limited && <div className="mt-4"><Destination area={area} setArea={setArea}/></div>}
+          {(error || quoteError || incompatible) && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{error || quoteError || 'These farmers accept different payment methods. Order online-only and COD-only crops separately.'}</p>}
           <ul className="mt-4 divide-y divide-green-900/10 border-y border-green-900/10">
             {cartItems.map(item => {
-              const stock = Number(item.stock ?? item.quantityKg ?? Infinity)
+              const row = rows?.find(q=>q.id===item.id)
+              const minimum = row?.minimumKg || item.delivery?.minimumKg || 1
+              const mode = row?.payment || item.paymentMode
+              const stock = Number(row?.stock ?? item.stock ?? item.quantityKg ?? Infinity)
               return <li key={item.id} className="flex gap-3 py-5 wrap-anywhere sm:gap-5">
-                <CropImage product={item} className="size-14 shrink-0 rounded-xl object-cover sm:size-24" />
+                <CropImage product={item} className="size-14 shrink-0 rounded-xl object-cover sm:size-28" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -81,13 +95,21 @@ function Cart() {
                     </div>
                     <strong className="text-lg tabular-nums">{currency.format(item.price * item.quantity)}</strong>
                   </div>
+                  <div className="mt-2 space-y-1 text-sm">
+                    {mode && <p className="text-slate-600">{mode==='cod'?'COD only':mode==='online'?'Online only':'COD or online'}</p>}
+                    {row?.rangeKm && <p>Up to {row.rangeKm} km{row.distanceKm!=null && ' · About '+row.distanceKm+' km away'}</p>}
+                    {row?.issue ? <p className="text-amber-900">{row.issue}</p> :
+                      stock<minimum || stock<item.quantity ? <p className="text-amber-900">Only {stock} kg available · {minimum} kg minimum</p> :
+                      item.quantity<minimum ? <button className="km-button km-outline mt-2" onClick={()=>updateQuantity(item.id,minimum-item.quantity)}>Set minimum · {minimum} kg · {currency.format(minimum*item.price)}</button> :
+                      minimum>1 && <p className="font-semibold text-green-800">Minimum {minimum} kg</p>}
+                  </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center rounded-xl border border-green-900/20 text-sm font-semibold">
                       <button aria-label={'Decrease ' + item.name} disabled={item.quantity <= 1} onClick={() => updateQuantity(item.id, -1)}
-                        className="size-10 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">−</button>
+                        className="size-11 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">−</button>
                       <span className="min-w-14 text-center tabular-nums">{item.quantity} kg</span>
                       <button aria-label={'Increase ' + item.name} disabled={item.quantity + 1 > stock} onClick={() => updateQuantity(item.id, 1)}
-                        className="size-10 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">+</button>
+                        className="size-11 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">+</button>
                     </div>
                     <button className="py-2 text-sm font-medium text-red-700 hover:underline" onClick={() => removeItem(item.id)}
                       aria-label={'Remove ' + item.name}>Remove</button>
@@ -96,7 +118,7 @@ function Cart() {
               </li>
             })}
           </ul>
-          <p className="mt-4 text-sm text-slate-600">Prices and stock are checked again when you place your order.</p>
+          <p className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-900">Prices and stock are checked again when you place your order.</p>
         </section>
         <OrderReview items={cartItems} total={total}>
           <Link to="/checkout" className="km-button mt-5 w-full">Proceed to Checkout →</Link>

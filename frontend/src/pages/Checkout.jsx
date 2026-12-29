@@ -1,7 +1,6 @@
 import { useQuote } from '../services/useQuote'
 import { Destination } from '../components/Delivery'
 import { ReviewHeader, OrderReview } from '../components/OrderReview'
-import Icon from '../components/Icon'
 import { openTestCheckout } from '../services/razorpayTest'
 import { cartKey, readCart } from '../services/cart'
 import { useContext, useEffect, useState } from 'react'
@@ -287,7 +286,7 @@ function Checkout() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f4f8f5] py-7 text-green-950">
+    <main className="min-h-screen bg-[#f7f9f6] py-7 text-green-950">
       <section className="km-container">
         <ReviewHeader checkout />
         {pending ? (
@@ -320,14 +319,14 @@ function Checkout() {
           </div>
         ) : (
           <form onSubmit={placeOrder}>
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_350px]">
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
               <div className="min-w-0 space-y-5">
                 <div className="km-panel">
                   <h2 className="flex items-center gap-3 text-xl font-bold">
-                    <Icon name="Location" /> Delivery Address
+                    <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">1</span> Delivery address
                   </h2>
 
-                  <div className="mt-6 grid md:grid-cols-2 gap-4">
+                  <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label htmlFor="fullName" className="block text-sm font-semibold text-gray-700 mb-2">
                         Full Name
@@ -342,7 +341,7 @@ function Checkout() {
                         required
                         maxLength={100}
                         placeholder="Enter your name"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full min-w-0 px-4 py-3 border border-slate-200 bg-slate-50 rounded-xl focus:bg-white outline-none focus:ring-2 focus:ring-green-500"
                       />
                     </div>
 
@@ -361,7 +360,7 @@ function Checkout() {
                         required
                         maxLength={10}
                         placeholder="10-digit mobile number"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full min-w-0 px-4 py-3 border border-slate-200 bg-slate-50 rounded-xl focus:bg-white outline-none focus:ring-2 focus:ring-green-500"
                       />
                     </div>
 
@@ -379,7 +378,7 @@ function Checkout() {
                         required
                         maxLength={300}
                         placeholder="House no, street, village/city..."
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full min-w-0 px-4 py-3 border border-slate-200 bg-slate-50 rounded-xl focus:bg-white outline-none focus:ring-2 focus:ring-green-500"
                       />
                     </div>
 
@@ -397,7 +396,7 @@ function Checkout() {
                         required
                         maxLength={100}
                         placeholder="Enter city"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full min-w-0 px-4 py-3 border border-slate-200 bg-slate-50 rounded-xl focus:bg-white outline-none focus:ring-2 focus:ring-green-500"
                       />
                     </div>
 
@@ -416,22 +415,22 @@ function Checkout() {
                         required
                         maxLength={6}
                         placeholder="6-digit PIN code"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-green-500"
+                        className="w-full min-w-0 px-4 py-3 border border-slate-200 bg-slate-50 rounded-xl focus:bg-white outline-none focus:ring-2 focus:ring-green-500"
                       />
                     </div>
                   </div>
                 </div>
 
-                <section className="km-panel grid gap-4">
-                  <h2 className="text-xl font-bold">Delivery requirements</h2>
+                <section className="km-panel grid grid-cols-1 gap-4">
+                  <h2 className="flex items-center gap-3 text-xl font-bold"><span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">2</span> Delivery requirements</h2>
                   {limited && <Destination area={area} setArea={setArea} disabled={loading}/>}
                   {quoteError ? <p role="alert">{quoteError} <Link to="/cart" className="underline">Review cart</Link></p> :
                     !rows ? <p role="status">Checking farm limits…</p> :
-                    checks.map(({item,row,issue})=><div key={item.id} className="border-t border-slate-200 pt-3 text-sm">
+                    checks.map(({item,row,issue})=><div key={item.id} className={"rounded-xl border p-4 text-sm wrap-anywhere "+(issue?"border-amber-200 bg-amber-50":"border-green-900/10 bg-green-50")}>
                       <strong>{item.name} · {item.quantity} kg</strong>
-                      <p>{row?.payment==='online'?'Online only':row?.payment==='cod'?'COD only':'COD or online'}
+                      {row && <p>{row?.payment==='online'?'Online only':row?.payment==='cod'?'COD only':'COD or online'}
                         {row?.rangeKm && ' · '+row.rangeKm+' km limit'}
-                        {row?.distanceKm!=null && ' · ~'+row.distanceKm+' km away · '+row.minimumKg+' kg minimum'}</p>
+                        {row?.distanceKm!=null && ' · ~'+row.distanceKm+' km away · '+row.minimumKg+' kg minimum'}</p>}
                       {issue && <p className="mt-2 text-amber-900">{issue}</p>}
                       {row && !row.issue && item.quantity<row.minimumKg && row.stock>=row.minimumKg &&
                         <button type="button" className="km-button km-outline mt-3" disabled={loading}
@@ -441,7 +440,7 @@ function Checkout() {
                 </section>
                 <div className="km-panel">
                   <h2 className="flex items-center gap-3 text-xl font-bold">
-                    <Icon name="Cart" /> Payment Method
+                    <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">3</span> Payment method
                   </h2>
 
                   {rows && !method && policy!=='loading' && <p role="alert" className="my-4 text-amber-900">No common payment option is available. Check the crop terms and order incompatible items separately.</p>}
@@ -451,13 +450,13 @@ function Checkout() {
                     {method ? 'Prepayment required. Orders are placed after the test provider confirms payment.' :
                       'Prepayment required. Checkout is unavailable because no payment provider is connected.'}
                   </p>}
-                  {cod && <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
+                  {cod && <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 has-checked:ring-1 has-checked:ring-green-600 cursor-pointer p-4">
                     <input type="radio" name="method" checked={method === 'cod'} disabled={loading}
                       onChange={() => { setMethod('cod'); setError('') }} />
                     <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
                   </label>}
                   {online && razorpay && (
-                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
+                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 has-checked:ring-1 has-checked:ring-green-600 cursor-pointer p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'razorpay-test'}
                         disabled={loading} onChange={() => { setMethod('razorpay-test'); setError('') }} />
                       <span><strong>Online payment · Razorpay Test Mode</strong><br />
@@ -469,7 +468,7 @@ function Checkout() {
                     <p className="mt-3 text-sm text-gray-600">Online payment is unavailable here. No advance payment is required.</p>
                   )}
                   {online && lab && (
-                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 cursor-pointer p-4">
+                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 has-checked:ring-1 has-checked:ring-green-600 cursor-pointer p-4">
                       <input type="radio" name="method" className="mt-1" checked={method === 'upi-lab'} disabled={loading}
                         onChange={() => { setMethod('upi-lab'); setError('') }} />
                       <span><strong>UPI Lab · Demo checkout</strong><br />
@@ -497,6 +496,9 @@ function Checkout() {
               </div>
 
               <OrderReview items={cartItems} total={total} checkout>
+                  {method && <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
+                    <span className="text-slate-600">Payment</span><strong>{method==='cod'?'Cash on delivery':method==='razorpay-test'?'Razorpay · Test':method==='upi-lab'?'UPI Lab · Demo':'Simulator'}</strong>
+                  </div>}
                   {error && (
                     <p role="alert" className="mt-4 text-sm text-red-600">
                       {error}
