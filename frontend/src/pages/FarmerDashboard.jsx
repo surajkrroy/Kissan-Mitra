@@ -17,7 +17,7 @@ const initialForm = {
   name: '',
   description: '',
   category: 'Grains',
-  pricePerKg: '', trade:newRates('Grains'),
+  samples:{mode:'off',maxKg:1}, pricePerKg: '', trade:newRates('Grains'),
   quantityKg: '',
   location: '',
   farmArea: null,
@@ -102,7 +102,7 @@ function FarmWorkspace() {
     setMessage('')
 
     setForm({
-      trade: product.trade,
+      samples:product.samples || {mode:'paid',maxKg:10}, trade: product.trade,
       expectedUpdatedAt: product.updatedAt,
       name: product.name || '',
       description: product.description || '',
@@ -299,6 +299,22 @@ function FarmWorkspace() {
             </select>
           </label>
 
+          <fieldset className="col-span-full grid gap-4 rounded-2xl border border-green-900/15 p-4 sm:grid-cols-2">
+            <legend className="px-2 font-semibold">Crop samples</legend>
+            <label>Availability
+              <select className="mt-1 block w-full rounded-lg border p-3" value={form.samples.mode}
+                onChange={e=>setForm({...form,samples:{...form.samples,mode:e.target.value}})}>
+                <option value="off">No samples</option>
+                <option value="paid">Retail price · cash on delivery</option>
+                <option value="free">Free sample</option>
+              </select>
+            </label>
+            {form.samples.mode!=='off' && <label>Maximum per request (kg)
+              <input className="mt-1 block w-full rounded-lg border p-3" type="number" required min="1" max="10" step="1" value={form.samples.maxKg}
+                onChange={e=>setForm({...form,samples:{...form.samples,maxKg:e.target.value===''?'':Number(e.target.value)}})}/>
+            </label>}
+            {form.samples.mode!=='off' && <p className="col-span-full text-sm">Samples start at 1 kg and use your stock and delivery range. Paid samples require COD. Online-only crops cannot accept paid samples. Prepayment-only stores block all samples.</p>}
+          </fieldset>
           {form.trade ? <TradeEditor form={form} setForm={setForm}/> : <>
           <button type="button" className="km-button km-outline" onClick={()=>setForm({...form,trade:{...newRates(form.category),retail:Number(form.pricePerKg)}})}>Enable wholesale pricing</button>
           <label className="text-sm font-medium">

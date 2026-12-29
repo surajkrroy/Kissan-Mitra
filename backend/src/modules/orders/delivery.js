@@ -22,12 +22,24 @@ function quote(product, center) {
   return result
 }
 
-function enforce(product, center, quantity, method) {
-  const q = quote(product, center)
+function sampleQuote(product,center) {
+  const q=quote(product,center)
+  const {mode='paid',maxKg=10}=product.samples || {}
+  q.minimumKg=1
+  q.maximumKg=maxKg
+  q.samplePrice=mode==='free'?0:product.pricePerKg
+  if (mode==='off') q.issue='The farmer has disabled samples.'
+  if (mode==='free') q.payment='none'
+  return q
+}
+
+function enforce(product, center, quantity, method, sample=false) {
+  const q = sample ? sampleQuote(product,center) : quote(product, center)
   const reject = message => { throw Object.assign(new Error(product.name + ' · ' + message), {statusCode:409}) }
   if (q.issue) reject(q.issue)
   if (quantity < q.minimumKg) reject('Minimum order is ' + q.minimumKg + ' kg for this distance.')
-  if (q.payment !== 'both' && q.payment !== (method === 'cod' ? 'cod' : 'online')) reject('Farmer accepts ' + q.payment + ' only.')
+  if (sample && quantity>q.maximumKg) reject('Sample limit is '+q.maximumKg+' kg.')
+  if (q.payment !== 'none' && q.payment !== 'both' && q.payment !== (method === 'cod' ? 'cod' : 'online')) reject('Farmer accepts ' + q.payment + ' only.')
   return q.rangeKm ? { distanceKm:q.distanceKm, minimumKg:q.minimumKg, rangeKm:q.rangeKm } : {}
 }
 
@@ -41,4 +53,4 @@ function settlement(order, disputed, now = Date.now()) {
   return {state: now < due ? 'held' : 'eligible', due: new Date(due)}
 }
 
-module.exports = { validPolicy, quote, enforce, settlement }
+module.exports = { validPolicy, quote, sampleQuote, enforce, settlement }

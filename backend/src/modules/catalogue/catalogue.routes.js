@@ -31,12 +31,15 @@ const editableFields = [
   "pricePerKg", "trade",
   "quantityKg",
   "location",
-  "farmArea", "paymentMode", "delivery",
+  "farmArea", "samples", "paymentMode", "delivery",
   "harvestDate",
   "imageUrl",
 ];
 
 function validateProductInput(body, partial = false) {
+  const s=body.samples;
+  if (s!==undefined && (!s || !['off','paid','free'].includes(s.mode) ||
+      !Number.isInteger(s.maxKg) || s.maxKg<1 || s.maxKg>10)) return "Choose a sample option and a limit of 1–10 kg.";
   if (!require("../orders/delivery").validPolicy(body.delivery)) return "Use whole numbers for distance (1–500 km) and quantities (1–10000 kg)";
   if (!partial && body.delivery && !area(body.farmArea)) return "Attach the farm area for delivery limits";
   if (body.paymentMode !== undefined && !["cod","online","both"].includes(body.paymentMode)) return "Invalid payment mode";
@@ -298,7 +301,7 @@ router.post(
       trade:req.body.trade, pricePerKg: Number(req.body.pricePerKg),
       quantityKg: Number(req.body.quantityKg),
       location: req.body.location.trim(),
-      paymentMode:req.body.paymentMode, delivery:req.body.delivery,
+      samples:req.body.samples, paymentMode:req.body.paymentMode, delivery:req.body.delivery,
       farmArea: area(req.body.farmArea) || undefined,
       harvestDate: req.body.harvestDate || undefined,
       imageUrl: req.body.imageUrl || "",

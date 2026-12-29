@@ -13,7 +13,7 @@ const customerReviews = require("./customerReviews");
 const requirePrepayment = req => req.app.locals.requirePrepayment === true || process.env.KM_REQUIRE_PREPAYMENT === "1";
 router.use(authenticate);
 const {tradeQuotes,enforceTrade} = require('../catalogue/trade.mjs');
-const { quote, enforce, settlement } = require("./delivery");
+const { quote, sampleQuote, enforce, settlement } = require("./delivery");
 const User = require("../users/user.model");
 const { area } = require("../catalogue/nearby");
 router.use("/support", require("./support"));
@@ -28,6 +28,7 @@ router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
     amounts.some(n=>!Number.isFinite(n)||n<=0))) return res.status(422).json({message:'Invalid quantities.'});
   const lines=amounts ? tradeQuotes(products,new Map(ids.map((id,i)=>[id.toLowerCase(),amounts[i]]))) : new Map();
   res.set("Cache-Control","no-store").json({data:products.map(p=>{
+    if (req.body.sample===true) return sampleQuote(p,center);
     const q=quote(p,center);
     const line=lines.get(q.id);
     if (line) {
@@ -158,7 +159,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     const key = String(item.productId).toLowerCase();
     if (item.expectedPricePerKg !== undefined) {
       const price = item.expectedPricePerKg;
-      if (!Number.isFinite(price) || price <= 0 ||
+      if (!Number.isFinite(price) || price < 0 || (!sample && price === 0) ||
           (expectedPrices.has(key) && expectedPrices.get(key) !== price)) {
         return res.status(422).json({ success: false, message: "Invalid product price" });
       }
@@ -230,7 +231,8 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
           throw Object.assign(new Error("A listing is awaiting farmer approval. Review your cart."), { statusCode: 409 });
         }
         // A mismatch aborts the whole checkout, including earlier stock deductions.
-        if (expectedPrices.has(productId) && expectedPrices.get(productId) !== (line?.price ?? product.pricePerKg)) {
+        const unitPrice=sample ? sampleQuote(product,center).samplePrice : (line?.price ?? product.pricePerKg);
+        if (expectedPrices.has(productId) && expectedPrices.get(productId) !== unitPrice) {
           const error = new Error("Price changed. Remove " + product.name + " and add it again to review the new price.");
           error.statusCode = 409;
           throw error;
@@ -247,9 +249,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
 
         const farmerId = String(product.farmer);
         if (!groups.has(farmerId)) groups.set(farmerId, []);
-        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: line?.price ?? product.pricePerKg, quantityKg,
+        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod, sample), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: unitPrice, quantityKg,
           ...(line && {tier:line.tier,groupKg:line.groupKg,variety:product.trade.variety,grade:product.trade.grade}),
-          lineTotal: (line?.linePaise ?? Math.round(product.pricePerKg * quantityKg * 100)) / 100 });
+          lineTotal: (line?.linePaise ?? Math.round(unitPrice * quantityKg * 100)) / 100 });
       }
       const documents = Array.from(groups.values(), items => ({
         buyer: req.user.id,

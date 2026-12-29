@@ -1,5 +1,5 @@
 import { useQuote } from '../services/useQuote'
-import { Destination, Terms } from '../components/Delivery'
+import { Destination } from '../components/Delivery'
 import { useContext, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiRequest, orderApi, productApi, SessionContext } from '../services/apiClient'
@@ -61,11 +61,14 @@ function RequestForm({ id }) {
     } finally { setBusy(false) }
   }
 
-  const max = Math.min(10, Math.floor(product?.quantityKg || 0))
-  const {area,setArea,rows,error:quoteError}=useQuote(product?._id?[id]:[])
+
+  const {area,setArea,rows,error:quoteError}=useQuote(product?._id?[id]:[],undefined,true)
   const row=rows?.[0]
+  const max=Math.min(row?.maximumKg ?? 10,Math.floor(row?.stock ?? product?.quantityKg ?? 0))
+  const price=row?.samplePrice
+  const free=price===0
   const valid = row && !row.issue && row.payment!=='online' && kg>=row.minimumKg && Number.isInteger(Number(kg)) && kg >= 1 && kg <= max
-  const total = valid ? money.format(Math.round(product.pricePerKg * kg * 100) / 100) : '—'
+  const total = valid ? money.format(Math.round(price * kg * 100) / 100) : '—'
 
   async function submit(event) {
     event.preventDefault()
@@ -81,7 +84,7 @@ function RequestForm({ id }) {
       const result = await orderApi.create({
         sample: true, center:product.delivery ? area?.center : undefined, sampleNote: values.get('note').trim(), paymentMethod: 'cod',
         deliveryAddress: address,
-        items: [{ productId: id, quantityKg: Number(kg), expectedPricePerKg: product.pricePerKg }],
+        items: [{ productId: id, quantityKg: Number(kg), expectedPricePerKg: price }],
       }, attempt)
       if (!result.data?._id) throw Error('Sample not confirmed.')
       finish(result.data._id)
@@ -104,21 +107,21 @@ function RequestForm({ id }) {
         <button onClick={recover} disabled={busy} className="km-button">Check request</button>
         <Link to="/samples" className="ml-4 underline">My samples</Link>
       </section> : product === 'prepaid' ?
-        <p className={panel}>Samples require cash on delivery. This store currently requires prepayment.</p>
+        <p className={panel}>Sample requests are unavailable while this store requires prepayment.</p>
         : product === null ? <p>Loading crop…</p> : !product ?
         <p>Listing unavailable. <button className="underline" onClick={() => { setProduct(null); setRetry(retry + 1) }}>Retry</button></p> :
         <form onSubmit={submit} className="grid items-start gap-5 lg:grid-cols-[1.65fr_1fr]">
           <div className="grid min-w-0 gap-5">
             <div className={panel}>
-              <Terms product={product}/>
+              <strong>Sample delivery</strong>
               {product.delivery && <Destination area={area} setArea={setArea} disabled={busy}/>}
-              <p className="mt-2 text-amber-900">{quoteError || row?.issue || (row?.payment==='online'?'This farm does not accept COD samples.':row?.minimumKg>max?'The delivery minimum exceeds the sample limit.':row?.minimumKg?'Minimum for this distance is '+row.minimumKg+' kg.':'')}</p>
+              <p className="mt-2 text-amber-900">{quoteError || row?.issue || (row?.payment==='online'?'This farm does not accept COD samples.':'')}</p>
             </div>
             <section className={panel + ' flex flex-wrap items-center gap-5'}>
               <CropImage product={product} className="aspect-video w-full rounded-xl object-cover sm:w-48" />
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <Link to={'/product/' + id} className="text-xl font-bold hover:underline">{product.name}</Link>
-                <p className="mt-2 text-lg font-bold text-green-700">{money.format(product.pricePerKg)} / kg</p>
+                <p className="mt-2 text-lg font-bold text-green-700">{free?'Free sample':price!=null?money.format(price)+' / kg':'Checking price…'}</p>
                 <p className="mt-1 text-sm">{product.quantityKg} kg available</p>
                 <p className="mt-2 text-sm text-slate-600">{product.farmer?.name || 'Farmer'} · {product.location}</p>
               </div>
@@ -142,9 +145,9 @@ function RequestForm({ id }) {
           </div>
           <aside className={panel}>
             <h2 className="text-lg font-bold">Sample summary</h2>
-            <p className="my-4 text-sm">{valid ? kg + ' kg × ' + money.format(product.pricePerKg) : 'Check quantity'}</p>
-            <div className="flex flex-wrap justify-between gap-2 border-t border-slate-100 py-5 font-bold">Total on delivery <output className="text-xl text-green-700">{total}</output></div>
-            <p className="rounded-xl bg-green-50 p-4 text-sm">Cash on delivery. Submitting reserves stock. The farmer can accept or decline. Your cart stays unchanged.</p>
+            <p className="my-4 text-sm">{valid ? kg + ' kg × ' + money.format(price) : 'Check quantity'}</p>
+            <div className="flex flex-wrap justify-between gap-2 border-t border-slate-100 py-5 font-bold">{free?'Amount due':'Total on delivery'} <output className="text-xl text-green-700">{total}</output></div>
+            <p className="rounded-xl bg-green-50 p-4 text-sm">{free?'No payment due.':'Cash on delivery.'} Submitting reserves stock. The farmer can accept or decline. Your cart stays unchanged.</p>
             <button disabled={!valid || busy} className="km-button mt-5 w-full disabled:opacity-50">{busy ? 'Submitting…' : 'Request sample'}</button>
             <Link className="mt-4 block text-center text-sm font-semibold text-green-700" to={'/product/' + id}>Back to crop</Link>
           </aside>

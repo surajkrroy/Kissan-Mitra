@@ -20,7 +20,6 @@ These are requirements, not a release checklist marked complete.
 | Decision | Acceptance rule |
 | --- | --- |
 | 60C | Farmer sets pickup minimum of at least 5 kg without distance escalation. |
-| 61C, 62C | Farmer offers 1–10 kg samples free or paid, independent of the regular minimum. |
 | 63A | Configurable road distance bands through 10, 20, 30, 50, 100 km and beyond use minimums of 5, 10, 15, 20, 30 and 30 kg respectively. |
 | 64D, 65C | Farmer sets 10–30% advance. Balance due within 24 hours of ready status before dispatch. |
 | 66C, 67B | Reschedule or substitute with consent, otherwise refund in full. Honour a started 15-minute checkout hold when negotiations expire. |
@@ -31,3 +30,23 @@ These are requirements, not a release checklist marked complete.
 | 76C | Contact buyer and assess rescheduling, freshness and failure reason before charges or refunds. |
 | 77C, 78B, 79C | Automatic validation with flagged cases to admin. Free browsing. Verify sellers and delivery partners. Mobile OTP to order, optional business details, extra high-value checks. |
 | 80B | Keep configurable rules within Overview, Complaints, User Support, Verification, Payment & Refund Reports and Activity History. |
+
+## Sample increment • Q49, Q61C, Q62C
+
+Farmers can disable samples or offer free or retail-price samples. The farmer sets the maximum per request between 1 and 10 whole kg. New farmer forms default to off. Existing crops without a policy retain paid samples up to 10 kg. The regular weight minimum does not apply, but stock and service radius still apply. Paid requests use the existing COD flow. Online-only crops block paid requests. Store-wide prepayment blocks all samples pending integration with online sample checkout.
+
+## V3 implementation audit • Q1–56
+
+These groups overlap in the source roadmap. A decision in the index records intent, not test coverage.
+
+| Scope | Code evidence | Remaining V3 work |
+| --- | --- | --- |
+| Q1–6, Q47, Q51–55 | App routes include public discovery, order history and a buyer dashboard redirect. User roles include buyer, farmer and admin. | Pilot goals require measurement. Partner role, contact rules, fee settings and PWA readiness need work or verification. |
+| Q4–15, Q56 | Catalogue trade rules convert unit prices, group configured listings and enforce limits in checkout. | Legacy listing migration, comparable mandi matching, negotiation and transport capacity. |
+| Q15–24 | Nearby search and delivery quotes use geographic distance. | Vehicle dimensions, payload, density, packaging, road route and duration, configurable bands, pickup and cost shares. |
+| Q25–31, Q50–51 | Farmer shipment tracking exists. | Partner verification and allocation, trip proof, reminders, automatic confirmation, fallback and partner payment rules. |
+| Q32–35, Q43–48 | Test checkout, cancellation and stock restoration exist. Delivery settlement uses a fixed 48-hour test calculation. | Fulfilment-specific payment, packing costs, advance booking, return-aware release and complaint holds. |
+| Q36–42, Q46 | Order return states and support exist. | Crop windows, evidence, escalation deadlines, proportional refunds and partial holds. |
+| Q49 | See sample increment. | Online payment compatibility remains open. |
+
+Code review scope is the repository. Staging deployment and real payments are not certified here.

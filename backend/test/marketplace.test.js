@@ -1054,4 +1054,27 @@ test('order and inventory lifecycle', {
     assert.equal((await buy([6],30,201)).data.totalAmount,180)
   })
 
+
+  await t.test('13B sample policy, stock, price and service area',async()=>{
+    const center={lat:23,lng:85}
+    const listing={...product,quantityKg:20,delivery:{minimumKg:15,rangeKm:30,stepKg:5},farmArea:center}
+    const create=async(mode,maxKg,status=201)=>(await request('POST','products',farmer,{...listing,samples:{mode,maxKg}},status)).data?._id
+    await create('free',11,422)
+    const free=await create('free',2), paid=await create('paid',3), off=await create('off',1)
+    const buy=async(productId,quantityKg,expectedPricePerKg,status,extra={})=>(await request('POST','orders',buyer,{
+      sample:true,deliveryAddress:'Sample destination',attemptId:randomUUID(),center,items:[{productId,quantityKg,expectedPricePerKg}],...extra
+    },status)).data
+    const quote=async()=>(await request('POST','orders/quote',buyer,{ids:[free],center,sample:true})).data[0]
+    assert.equal((await quote()).samplePrice,0)
+    await buy(free,3,0,409)
+    await buy(free,1,0,409,{center:{lat:25,lng:85}})
+    await buy(free,1,20,409)
+    await buy(off,1,20,409)
+    await buy(paid,1,0,409)
+    await buy(free,1,20,409,{sample:false})
+    assert.equal((await quote()).stock,20)
+    assert.equal((await buy(free,2,0,201)).totalAmount,0)
+    assert.equal((await quote()).stock,18)
+    assert.equal((await buy(paid,3,20,201)).totalAmount,60)
+  })
 })

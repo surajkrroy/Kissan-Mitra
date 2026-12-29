@@ -175,7 +175,7 @@ function TrackingDetails({ id }) {
           </section>
           <section className="km-panel [overflow-wrap:anywhere]">
             <h2 className="flex items-center gap-2 text-xl font-bold"><Icon name="Orders"/>{order.sample ? 'Sample summary' : 'Order summary'}</h2>
-            {order.sample && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm">Sample · Cash on delivery{order.sampleNote && <span className="block">Note · {order.sampleNote}</span>}</p>}
+            {order.sample && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm">{order.totalAmount===0?'Free sample':'Sample · Cash on delivery'}{order.sampleNote && <span className="block">Note · {order.sampleNote}</span>}</p>}
             {order.items.map((item, i) => (
               <div key={i} className="flex justify-between gap-4 border-b border-gray-100 py-4">
                 <div>
@@ -189,7 +189,7 @@ function TrackingDetails({ id }) {
               {order.canUpdateStatus === false ? 'Your subtotal' : 'Order total'}
               <span>{price.format(order.totalAmount)}</span>
             </p>
-            {!order.testPaymentId && <p className="mt-3 text-sm">Cash on delivery</p>}
+            {!order.testPaymentId && !order.sample && <p className="mt-3 text-sm">Cash on delivery</p>}
             {order.testPaymentId && (
               <p className="mt-3 text-sm font-semibold text-amber-800">
                 {order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment : order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
