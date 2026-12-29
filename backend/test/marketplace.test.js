@@ -977,6 +977,13 @@ test('order and inventory lifecycle', {
     const rows = (await request('GET','admin/payments',agent)).data
     assert.ok(rows.some(row=>row._id==='Simulator' && row.value>=10000))
     assert.ok(rows.some(row=>row._id==='COD'))
+    assert.equal(rows.find(row=>row._id==='COD').settlements,undefined)
+    const buckets = data => data.find(row=>row._id==='Simulator').settlements
+    const before = buckets(rows)
+    assert.ok(before.disputed.value>=10000)
+    for (const row of rows.filter(r=>r.settlements)) {
+      for (const key of ['orders','value']) assert.equal(Object.values(row.settlements).reduce((n,b)=>n+b[key],0),row[key])
+    }
     assert.ok(!JSON.stringify(rows).includes(order._id))
     const queueFor = async group => (await request('GET','orders/support/queue?group='+group,agent)).data
     assert.ok((await queueFor('complaints')).some(row=>row.tickets.orderId===order._id))
@@ -989,8 +996,13 @@ test('order and inventory lifecycle', {
     assert.deepEqual(Object.keys(historyRows[0]).sort(),['action','actor','at','ref'])
     await request('GET','admin/activity?page=-1',agent,undefined,400)
     await request('PATCH', answer, agent, { reply: 'Duplicate' }, 409)
+    const report = async () => buckets((await request('GET','admin/payments',agent)).data)
+    const after = await report()
+    assert.equal(after.held.value,before.held.value+10000)
+    assert.equal(after.disputed.orders,before.disputed.orders-1)
     assert.equal((await read(farmer)).settlement.state, 'held')
     await request('PATCH', route, buyer, { status: 'return_requested', reason: 'Quality issue' })
+    assert.deepEqual(await report(),before)
     assert.equal((await read(buyer)).settlement.state, 'disputed')
   })
 })

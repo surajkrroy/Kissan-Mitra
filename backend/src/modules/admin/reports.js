@@ -2,6 +2,8 @@ const User = require('../users/user.model')
 const Order = require('../orders/order.model')
 const wrap = require('../../utils/asyncHandler')
 
+const { settlement } = require('../orders/delivery')
+
 const workload = wrap(async (req,res) => {
   const [counts] = await User.aggregate([{$facet:{
     open:[{$unwind:'$tickets'},{$match:{'tickets.closed':false}},
@@ -15,25 +17,50 @@ const workload = wrap(async (req,res) => {
 
 // Amounts are order values, not receipts or proof of any transfer.
 const payments = wrap(async (req,res) => {
-  const totalIf = condition => ({$sum:{$cond:[condition,'$paise',0]}})
-  const countIf = condition => ({$sum:{$cond:[condition,1,0]}})
-  const data = await Order.aggregate([
-    {$project:{status:1,returnStatus:1,labRefund:1,
+  const now = Date.now()
+  const complaints = await User.aggregate([
+    {$match:{tickets:{$elemMatch:{closed:false,kind:'Complaint'}}}},
+    {$unwind:'$tickets'},
+    {$match:{'tickets.closed':false,'tickets.kind':'Complaint','tickets.orderId':{$ne:null}}},
+    {$group:{_id:'$tickets.orderId'}}
+  ])
+  const disputed = new Set(complaints.map(row=>String(row._id)))
+  const methods = new Map()
+  // Stream only the fields needed to reuse the order page's 48-hour rule.
+  const orders = Order.aggregate([
+    {$project:{status:1,returnStatus:1,labRefund:1,'statusHistory.status':1,'statusHistory.at':1,
+      testPaymentId:{$toBool:'$testPaymentId'},
       paise:{$round:[{$multiply:['$totalAmount',100]},0]},
       method:{$switch:{branches:[
         {case:{$toBool:'$razorpayTestPayment'},then:'Razorpay test'},
         {case:{$toBool:'$labTransaction'},then:'UPI Lab'},
         {case:{$toBool:'$testPaymentId'},then:'Simulator'}
-      ],default:'COD'}}}},
-    {$group:{_id:'$method',orders:{$sum:1},value:{$sum:'$paise'},
-      cancelled:countIf({$eq:['$status','cancelled']}),
-      delivered:countIf({$eq:['$status','delivered']}),
-      openReturns:countIf({$in:['$returnStatus',['return_requested','return_approved']]}),
-      returned:countIf({$eq:['$returnStatus','returned']}),
-      pending:totalIf({$eq:['$labRefund','pending']}),
-      confirmed:totalIf({$eq:['$labRefund','confirmed']})}},
-    {$sort:{_id:1}}
-  ])
+      ],default:'COD'}}}}
+  ]).cursor({batchSize:250})
+  for await (const order of orders) {
+    const method = order.method
+    if (!methods.has(method)) {
+      const row = {_id:method,orders:0,value:0,cancelled:0,delivered:0,openReturns:0,returned:0,pending:0,confirmed:0}
+      if (method !== 'COD') row.settlements = Object.fromEntries(
+        ['pending','held','disputed','eligible','excluded'].map(key=>[key,{orders:0,value:0}]))
+      methods.set(method,row)
+    }
+    const row = methods.get(method)
+    row.orders++
+    row.value += order.paise
+    if (order.status === 'cancelled') row.cancelled++
+    if (order.status === 'delivered') row.delivered++
+    if (['return_requested','return_approved'].includes(order.returnStatus)) row.openReturns++
+    if (order.returnStatus === 'returned') row.returned++
+    if (['pending','confirmed'].includes(order.labRefund)) row[order.labRefund] += order.paise
+    if (row.settlements) {
+      const result = settlement(order,disputed.has(String(order._id)),now)
+      const bucket = row.settlements[result?.state || 'excluded']
+      bucket.orders++
+      bucket.value += order.paise
+    }
+  }
+  const data = [...methods.values()].sort((a,b)=>a._id.localeCompare(b._id))
   res.json({data})
 })
 

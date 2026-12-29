@@ -77,6 +77,20 @@ function Requests({help}){
 }
 
 const rupees = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'})
+function SettlementSummary({buckets}){
+  const labels = {pending:'Awaiting delivery record',held:'Within 48 hours',disputed:'Complaint or return open',eligible:'Eligible after 48 hours',excluded:'Excluded'}
+  return <div className="mt-5 rounded-xl bg-slate-50 p-4">
+    <h3 className="font-bold">Farmer settlement · Test only</h3>
+    <p className="mt-1 text-sm text-slate-600">The 48-hour wait starts at delivery. Open complaints and returns block eligibility. No money moves.</p>
+    <dl className="mt-3 divide-y divide-slate-200 text-sm">
+      {Object.entries(labels).map(([key,label])=><div key={key} className="flex flex-wrap items-center justify-between gap-2 py-2">
+        <dt>{label}</dt>
+        <dd className="tabular-nums">{buckets[key].orders} {buckets[key].orders===1?'order':'orders'} · <strong>{rupees.format(buckets[key].value/100)}</strong></dd>
+      </div>)}
+    </dl>
+  </div>
+}
+
 function Payments(){
   return <Data path="payments">{rows=><div className="space-y-5">
     <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">All-time order values include cancellations. COD collections are unverified. Online amounts are tests. A return does not confirm a refund.</p>
@@ -94,6 +108,7 @@ function Payments(){
       <p className="mt-4 text-sm text-slate-600">{row._id==='UPI Lab'?
         'Demo refunds · Pending '+rupees.format(row.pending/100)+' · Confirmed '+rupees.format(row.confirmed/100):
         'Refund confirmations are unavailable for this method.'}</p>
+      {row.settlements && <SettlementSummary buckets={row.settlements}/>}
     </section>)}
   </div>}</Data>
 }
