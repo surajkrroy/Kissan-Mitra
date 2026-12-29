@@ -1077,4 +1077,70 @@ test('order and inventory lifecycle', {
     assert.equal((await quote()).stock,18)
     assert.equal((await buy(paid,3,20,201)).totalAmount,60)
   })
+
+  await t.test('13C road routes, trips, pickup and buyer collection',async t=>{
+    const saved=process.env.KM_OSRM_URL
+    let distance=20001,duration=2400,calls=0
+    const service=require('node:http').createServer((req,res)=>{
+      calls++
+      res.setHeader('Content-Type','application/json')
+      res.end(JSON.stringify({code:'Ok',routes:[{distance,duration}]}))
+    })
+    await new Promise(resolve=>service.listen(0,'127.0.0.1',resolve))
+    t.after(()=>{
+      service.close()
+      if(saved===undefined) delete process.env.KM_OSRM_URL
+      else process.env.KM_OSRM_URL=saved
+    })
+    delete process.env.KM_OSRM_URL
+    const vehicle={kind:'loose',payloadKg:100,lengthCm:100,widthCm:100,heightCm:100,density:80,maxTrips:2}
+    const delivery={vehicle,bands:[5,10,15,20,30,30],rangeKm:50,maxMinutes:40}
+    const data={...product,quantityKg:500,pickupKg:7,delivery,farmArea:{lat:23,lng:85}}
+    await request('POST','products',farmer,{...data,pickupKg:4},422)
+    const crop=(await request('POST','products',farmer,data,201)).data
+    const center={lat:23.01,lng:85.01}
+    const nearby=async radiusKm=>(await request("POST","products/nearby",buyer,{center:{lat:23.6,lng:85},radiusKm})).data.some(p=>p._id===crop._id)
+    assert.equal(await nearby(100),true)
+    assert.equal(await nearby(50),false)
+    const quote=async(pickup=false)=>(await request('POST','orders/quote',buyer,{
+      ids:[crop._id],quantities:[100],center,pickup})).data[0]
+    const order=async(quantityKg,status,pickup=false,attemptId=randomUUID())=>(await request('POST','orders',buyer,{
+      attemptId,deliveryAddress:'Test destination',pickup,center,distanceKm:1,
+      items:[{productId:crop._id,quantityKg,expectedPricePerKg:20}]
+    },status)).data
+    assert.match((await quote()).issue,/unavailable/)
+    await order(100,409)
+    process.env.KM_OSRM_URL='http://127.0.0.1:'+service.address().port
+    const q=await quote()
+    assert.equal(q.minimumKg,15)
+    assert.equal(q.trips,2)
+    assert.equal(q.capacityKg,80)
+    await order(14,409)
+    await order(161,409)
+    duration=2401
+    await order(15,409)
+    duration=2400
+    distance=50001
+    await order(30,409)
+    distance=20001
+    assert.equal((await quote()).stock,500)
+    assert.equal((await order(100,201)).items[0].trips,2)
+    const before=calls
+    assert.equal((await quote(true)).minimumKg,7)
+    await order(6,409,true)
+    const key=randomUUID()
+    const placed=await order(7,201,true,key)
+    assert.equal(placed.pickup,true)
+    assert.equal(placed.items[0].pickupLocation,product.location)
+    assert.equal(calls,before)
+    await order(7,409,false,key)
+    const change=(token,status,expected=200)=>request('PATCH','orders/'+placed._id+'/status',token,{status},expected)
+    await change(buyer,'delivered',409)
+    await change(farmer,'accepted')
+    await change(farmer,'packed')
+    await change(farmer,'shipped',409)
+    await change(farmer,'delivered',409)
+    await change(buyer,'delivered')
+    await change(buyer,'delivered',409)
+  })
 })

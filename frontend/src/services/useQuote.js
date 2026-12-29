@@ -1,10 +1,10 @@
 import { useContext, useEffect, useState } from 'react'
 import { AreaContext, apiRequest } from './apiClient'
 
-export function useQuote(ids,quantities,sample=false) {
+export function useQuote(ids,quantities,sample=false,pickup=false) {
   const [area,setArea]=useContext(AreaContext)
   const [response,setResponse]=useState(null)
-  const body=JSON.stringify({ids,quantities,sample,center:area?.center})
+  const body=JSON.stringify({ids,quantities,sample,pickup,center:pickup?undefined:area?.center})
   useEffect(()=>{
     if (!JSON.parse(body).ids.length) return
     const controller=new AbortController()

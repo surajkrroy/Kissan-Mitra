@@ -111,7 +111,7 @@ function FarmWorkspace() {
       quantityKg: String(product.quantityKg ?? ''),
       location: product.location || '',
       farmArea: product.farmArea || null,
-      delivery:product.delivery || null, paymentMode:product.paymentMode || 'both',
+      pickupKg:product.pickupKg ?? null, delivery:product.delivery || null, paymentMode:product.paymentMode || 'both',
       harvestDate: product.harvestDate
         ? String(product.harvestDate).slice(0, 10)
         : '',

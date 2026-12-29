@@ -48,7 +48,7 @@ export default function CropCard({ product, list = false }) {
       {product.trade && <p className="mt-2 text-sm font-semibold text-green-800">Wholesale ₹{Math.round(product.trade.wholesale*100)/(100*product.trade.unitKg)}/kg · {product.trade.threshold} kg+</p>}
       <p className="mt-2 mb-2 text-xs font-medium text-green-800">
         {product.paymentMode==='online'?'Online only':product.paymentMode==='cod'?'COD only':'COD or online'}
-        {product.delivery && ' · '+product.delivery.rangeKm+' km limit · from '+product.delivery.minimumKg+' kg'}
+        {product.delivery && ' · '+product.delivery.rangeKm+' km limit · from '+(product.delivery.bands?.[0]??product.delivery.minimumKg)+' kg'}
       </p>
       {Number.isFinite(product.distanceKm) && <p className="mb-2 flex items-center gap-1 text-sm font-semibold text-green-800">
         <Icon name="Location" />{product.distanceKm === 0 ? 'Under 1 km' : 'About ' + product.distanceKm + ' km away'}

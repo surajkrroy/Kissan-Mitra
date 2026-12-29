@@ -59,7 +59,7 @@ function OrderCard({ order }) {
       </span>}
     </p>}
     <details className="mt-4 text-sm text-slate-600">
-      <summary className="cursor-pointer font-semibold text-green-700">Delivery address{!order.testPaymentId && (order.sample && order.totalAmount===0?' · Free sample':' · Cash on delivery')}</summary>
+      <summary className="cursor-pointer font-semibold text-green-700">{order.pickup?'Farm pickup':'Delivery address'}{!order.testPaymentId && (order.sample && order.totalAmount===0?' · Free sample':order.pickup?' · Cash at pickup':' · Cash on delivery')}</summary>
       <p className="mt-2 whitespace-pre-line">{order.deliveryAddress}</p>
     </details>
   </article>

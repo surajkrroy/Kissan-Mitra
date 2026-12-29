@@ -16,7 +16,16 @@ const productSchema = new mongoose.Schema({
     maxKg:{type:Number,min:1,max:10,required:true}
   },{_id:false}),default:undefined},
   paymentMode: {type:String, enum:["both","online","cod"], default:"both"},
-  delivery: {type:new mongoose.Schema({rangeKm:Number, minimumKg:Number, stepKg:Number}, {_id:false}), default:undefined},
+  pickupKg: {type:Number,min:5,max:5000},
+  delivery: {type:new mongoose.Schema({
+    rangeKm:Number, minimumKg:Number, stepKg:Number,
+    maxMinutes:Number,bands:{type:[Number],default:undefined},
+    vehicle:{type:new mongoose.Schema({
+      lengthCm:Number,widthCm:Number,heightCm:Number,payloadKg:Number,maxTrips:Number,
+      kind:String,density:Number,
+      pack:{lengthCm:Number,widthCm:Number,heightCm:Number,netKg:Number,tareG:Number}
+    },{_id:false}),default:undefined}
+  }, {_id:false}), default:undefined},
   farmArea: {
     type: new mongoose.Schema({
       lat: { type: Number, required: true, min: -90, max: 90 },

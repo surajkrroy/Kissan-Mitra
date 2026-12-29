@@ -1,5 +1,6 @@
 import { priceCart, lineAmount } from '../services/trade'
 import { useQuote } from '../services/useQuote'
+import {TransportChoice,TripDetails} from '../components/Transport'
 import { Destination } from '../components/Delivery'
 import { ReviewHeader, OrderReview } from '../components/OrderReview'
 import { openTestCheckout } from '../services/razorpayTest'
@@ -94,8 +95,9 @@ function Checkout() {
 
 
   const priced=priceCart(cartItems)
-  const { area,setArea,rows,error:quoteError }=useQuote(cartItems.map(item=>item.id),cartItems.map(item=>item.quantity))
-  const limited=rows?.some(row=>row.rangeKm)
+  const [pickup,setPickup]=useState(()=>new URLSearchParams(window.location.search).get('receive')==='pickup')
+  const { area,setArea,rows,error:quoteError }=useQuote(cartItems.map(item=>item.id),cartItems.map(item=>item.quantity),false,pickup)
+  const limited= !pickup && rows?.some(row=>row.rangeKm)
   const cod=policy==='standard' && rows?.every(row=>row.payment!=='online')
   const online=rows?.every(row=>row.payment!=='cod')
   const methods=[...(cod?['cod']:[]),...(online && razorpay?['razorpay-test']:[]),
@@ -155,9 +157,9 @@ function Checkout() {
     if (
       !form.fullName.trim() ||
       !form.mobile.trim() ||
-      !form.address.trim() ||
+      (!pickup && (!form.address.trim() ||
       !form.city.trim() ||
-      !form.pinCode.trim()
+      !form.pinCode.trim()))
     ) {
       setError('Please fill in all delivery address fields.')
       return
@@ -168,7 +170,7 @@ function Checkout() {
       return
     }
 
-    if (!/^\d{6}$/.test(form.pinCode.trim())) {
+    if (!pickup && !/^\d{6}$/.test(form.pinCode.trim())) {
       setError('Enter a valid 6-digit PIN code.')
       return
     }
@@ -205,7 +207,7 @@ function Checkout() {
     }
 
 
-    const deliveryAddress = [
+    const deliveryAddress = pickup ? `Pickup · ${form.fullName.trim()}, Mobile: ${form.mobile.trim()}` : [
       form.fullName.trim(),
       form.address.trim(),
       form.city.trim(),
@@ -219,7 +221,7 @@ function Checkout() {
     }
     const payment = ['cod', 'upi-lab', 'razorpay-test'].includes(method)
       ? { paymentMethod: method } : { paymentMethod: 'simulator', scenario: method }
-    const data = { items, deliveryAddress, ...payment, ...(limited && {center:area?.center}) }
+    const data = { items, pickup, deliveryAddress, ...payment, ...(limited && {center:area?.center}) }
     if (contact?.contact && form.mobile.trim() === contact.phone) data.contact = contact.contact
     setLoading(true)
     try {
@@ -324,9 +326,10 @@ function Checkout() {
           <form onSubmit={placeOrder}>
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
               <div className="min-w-0 space-y-5">
+                <TransportChoice rows={rows} pickup={pickup} setPickup={setPickup} disabled={loading}/>
                 <div className="km-panel">
                   <h2 className="flex items-center gap-3 text-xl font-bold">
-                    <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">1</span> Delivery address
+                    <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">1</span> {pickup?'Pickup contact':'Delivery address'}
                   </h2>
 
                   <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -367,6 +370,7 @@ function Checkout() {
                       />
                     </div>
 
+                    {!pickup && <>
                     <div className="md:col-span-2">
                       <label htmlFor="address" className="block text-sm font-semibold text-gray-700 mb-2">
                         Address
@@ -420,12 +424,12 @@ function Checkout() {
                         placeholder="6-digit PIN code"
                         className="w-full min-w-0 px-4 py-3 border border-slate-200 bg-slate-50 rounded-xl focus:bg-white outline-none focus:ring-2 focus:ring-green-500"
                       />
-                    </div>
+                    </div></>}
                   </div>
                 </div>
 
                 <section className="km-panel grid grid-cols-1 gap-4">
-                  <h2 className="flex items-center gap-3 text-xl font-bold"><span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">2</span> Delivery requirements</h2>
+                  <h2 className="flex items-center gap-3 text-xl font-bold"><span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">2</span> {pickup?'Pickup details':'Delivery requirements'}</h2>
                   {limited && <Destination area={area} setArea={setArea} disabled={loading}/>}
                   {quoteError ? <p role="alert">{quoteError} <Link to="/cart" className="underline">Review cart</Link></p> :
                     !rows ? <p role="status">Checking farm limits…</p> :
@@ -434,6 +438,7 @@ function Checkout() {
                       {row && <p>{row?.payment==='online'?'Online only':row?.payment==='cod'?'COD only':'COD or online'}
                         {row?.rangeKm && ' · '+row.rangeKm+' km limit'}
                         {row?.distanceKm!=null && ' · ~'+row.distanceKm+' km away · '+row.minimumKg+' kg minimum'}</p>}
+                      <TripDetails row={row}/>
                       {issue && <p className="mt-2 text-amber-900">{issue}</p>}
                       {row && !row.issue && item.quantity<row.minimumKg && row.stock>=row.minimumKg &&
                         <button type="button" className="km-button km-outline mt-3" disabled={loading}
@@ -456,7 +461,7 @@ function Checkout() {
                   {cod && <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 has-checked:ring-1 has-checked:ring-green-600 cursor-pointer p-4">
                     <input type="radio" name="method" checked={method === 'cod'} disabled={loading}
                       onChange={() => { setMethod('cod'); setError('') }} />
-                    <span><strong>Cash on Delivery</strong><br />Pay when your order arrives.</span>
+                    <span><strong>{pickup?'Cash at pickup':'Cash on Delivery'}</strong><br />Pay when you receive your order.</span>
                   </label>}
                   {online && razorpay && (
                     <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 has-checked:border-green-600 has-checked:bg-green-50 has-checked:ring-1 has-checked:ring-green-600 cursor-pointer p-4">
@@ -500,7 +505,7 @@ function Checkout() {
 
               <OrderReview items={priced} total={total} checkout>
                   {method && <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
-                    <span className="text-slate-600">Payment</span><strong>{method==='cod'?'Cash on delivery':method==='razorpay-test'?'Razorpay · Test':method==='upi-lab'?'UPI Lab · Demo':'Simulator'}</strong>
+                    <span className="text-slate-600">Payment</span><strong>{method==='cod'?(pickup?'Cash at pickup':'Cash on delivery'):method==='razorpay-test'?'Razorpay · Test':method==='upi-lab'?'UPI Lab · Demo':'Simulator'}</strong>
                   </div>}
                   {error && (
                     <p role="alert" className="mt-4 text-sm text-red-600">

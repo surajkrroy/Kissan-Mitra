@@ -1,18 +1,27 @@
 const { area } = require('../catalogue/nearby')
 
+const {validRoad,roadQuote}=require('./logistics')
+
 function validPolicy(rule) {
+  if(rule?.bands!==undefined || rule?.vehicle!==undefined || rule?.maxMinutes!==undefined) return validRoad(rule)
   return rule == null || ['rangeKm','minimumKg','stepKg'].every(key =>
     Number.isSafeInteger(rule[key]) && rule[key] >= 1 && rule[key] <= (key === 'rangeKm' ? 500 : 10000))
 }
 
-function quote(product, center) {
+function quote(product, center, {pickup,routes,kg,sample}={}) {
   const rule = product.delivery
   const result = { id: String(product._id), name: product.name, payment: product.paymentMode || 'both',
     stock: product.quantityKg, minimumKg: rule?.minimumKg || 0, rangeKm: rule?.rangeKm }
+  result.pickupKg=product.pickupKg
+  if (pickup) {
+    if(!product.pickupKg)return {...result,issue:'Pickup is not offered for this crop.'}
+    return {...result,minimumKg:product.pickupKg,rangeKm:undefined,pickupLocation:product.location}
+  }
   if (!rule) return result
   const to = area(center)
   const from = area(product.farmArea)
   if (!to || !from) return { ...result, issue: 'Confirm the delivery area at your destination.' }
+  if(rule.bands)return roadQuote(product,result,routes,kg,sample)
   const rad = Math.PI / 180
   const a = Math.sin((from.lat-to.lat)*rad/2)**2 + Math.cos(from.lat*rad)*Math.cos(to.lat*rad)*Math.sin((from.lng-to.lng)*rad/2)**2
   const distance = 12742 * Math.asin(Math.sqrt(Math.min(1, a)))
@@ -22,8 +31,8 @@ function quote(product, center) {
   return result
 }
 
-function sampleQuote(product,center) {
-  const q=quote(product,center)
+function sampleQuote(product,center,routes,kg) {
+  const q=quote(product,center,{routes,kg,sample:true})
   const {mode='paid',maxKg=10}=product.samples || {}
   q.minimumKg=1
   q.maximumKg=maxKg
@@ -33,14 +42,16 @@ function sampleQuote(product,center) {
   return q
 }
 
-function enforce(product, center, quantity, method, sample=false) {
-  const q = sample ? sampleQuote(product,center) : quote(product, center)
+function enforce(product, center, quantity, method, sample=false, pickup=false, routes) {
+  const q = sample ? sampleQuote(product,center,routes,quantity) : quote(product, center,{pickup,routes,kg:quantity})
   const reject = message => { throw Object.assign(new Error(product.name + ' · ' + message), {statusCode:409}) }
   if (q.issue) reject(q.issue)
-  if (quantity < q.minimumKg) reject('Minimum order is ' + q.minimumKg + ' kg for this distance.')
+  if ((pickup || product.delivery?.bands) && (!Number.isInteger(quantity)||quantity>5000)) reject('Use whole kg up to 5,000.')
+  if (quantity < q.minimumKg) reject('Minimum order is ' + q.minimumKg + (pickup?' kg for pickup.':' kg for this distance.'))
   if (sample && quantity>q.maximumKg) reject('Sample limit is '+q.maximumKg+' kg.')
   if (q.payment !== 'none' && q.payment !== 'both' && q.payment !== (method === 'cod' ? 'cod' : 'online')) reject('Farmer accepts ' + q.payment + ' only.')
-  return q.rangeKm ? { distanceKm:q.distanceKm, minimumKg:q.minimumKg, rangeKm:q.rangeKm } : {}
+  if(pickup)return {pickupLocation:q.pickupLocation,minimumKg:q.minimumKg}
+  return q.rangeKm ? { minutes:q.minutes,capacityKg:q.capacityKg,trips:q.trips,distanceKm:q.distanceKm, minimumKg:q.minimumKg, rangeKm:q.rangeKm } : {}
 }
 
 function settlement(order, disputed, now = Date.now()) {

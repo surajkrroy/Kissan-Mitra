@@ -1,5 +1,6 @@
 import { priceCart, stepBy, lineAmount } from '../services/trade'
 import { useQuote } from '../services/useQuote'
+import {TransportChoice,TripDetails} from '../components/Transport'
 import { Destination } from '../components/Delivery'
 import { ReviewHeader, OrderReview } from "../components/OrderReview"
 import Icon from "../components/Icon"
@@ -16,9 +17,10 @@ function Cart() {
   const [cartItems, setCartItems] = useState(() => readCart(key))
 
   const priced = priceCart(cartItems)
-  const {area,setArea,rows,error:quoteError} = useQuote(user?.role==='buyer' ? cartItems.map(item=>item.id) : [],cartItems.map(i=>i.quantity))
+  const [pickup,setPickup]=useState(()=>new URLSearchParams(window.location.search).get('receive')==='pickup')
+  const { area,setArea,rows,error:quoteError } = useQuote(user?.role==='buyer' ? cartItems.map(item=>item.id) : [],cartItems.map(i=>i.quantity),false,pickup)
   const [error,setError] = useState('')
-  const limited = rows?.some(row=>row.rangeKm)
+  const limited = !pickup && rows?.some(row=>row.rangeKm)
   const incompatible = rows?.some(row=>row.payment==='online') && rows.some(row=>row.payment==='cod')
   useEffect(() => {
     function sync(event) {
@@ -78,6 +80,7 @@ function Cart() {
       </section> : <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="km-panel">
           <h2 className="flex items-center gap-3 text-xl font-bold"><Icon name="Leaf"/>Selected crops <span className="rounded-full bg-green-50 px-3 py-1 text-sm">{cartItems.length}</span></h2>
+          <TransportChoice rows={rows} pickup={pickup} setPickup={setPickup}/>
           {limited && <div className="mt-4"><Destination area={area} setArea={setArea}/></div>}
           {(error || quoteError || incompatible) && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{error || quoteError || 'These farmers accept different payment methods. Order online-only and COD-only crops separately.'}</p>}
           <ul className="mt-4 divide-y divide-green-900/10 border-y border-green-900/10">
@@ -101,6 +104,7 @@ function Cart() {
                     {item.rate && <p className="font-semibold capitalize text-green-800">{item.rate.tier} · {item.rate.groupKg} kg · {item.trade.variety} · {item.trade.grade}</p>}
                     {item.rate?.issue && <p className="text-amber-900">{item.rate.issue}</p>}
                     {mode && <p className="text-slate-600">{mode==='cod'?'COD only':mode==='online'?'Online only':'COD or online'}</p>}
+                    <TripDetails row={row}/>
                     {row?.rangeKm && <p>Up to {row.rangeKm} km{row.distanceKm!=null && ' · About '+row.distanceKm+' km away'}</p>}
                     {row?.issue ? <p className="text-amber-900">{row.issue}</p> :
                       stock<minimum || stock<item.quantity ? <p className="text-amber-900">Only {stock} kg available · {minimum} kg minimum</p> :
@@ -125,7 +129,7 @@ function Cart() {
           <p className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-900">Prices and stock are checked again when you place your order.</p>
         </section>
         <OrderReview items={priced} total={total}>
-          <Link to="/checkout" className="km-button mt-5 w-full">Proceed to Checkout →</Link>
+          <Link to={pickup?'/checkout?receive=pickup':'/checkout'} className="km-button mt-5 w-full">Proceed to Checkout →</Link>
           <Link to="/marketplace" className="km-button km-outline mt-3 w-full">Continue Shopping</Link>
         </OrderReview>
       </div>}

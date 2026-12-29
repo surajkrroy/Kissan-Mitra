@@ -136,7 +136,7 @@ export default function OrderManager({ onStockChange, onUpdate, samples = false,
                   </li>
                 ))}
               </ul>
-              {order.sample && <p className="mb-3 rounded-xl bg-green-50 p-3 text-sm">Sample · Cash on delivery{order.sampleNote && <span className="block">Buyer note · {order.sampleNote}</span>}</p>}
+              {order.sample && <p className="mb-3 rounded-xl bg-green-50 p-3 text-sm">{order.totalAmount===0?'Free sample':'Sample · Cash on delivery'}{order.sampleNote && <span className="block">Buyer note · {order.sampleNote}</span>}</p>}
               {order.testPaymentId && (
                 <p className="mt-3 text-sm font-semibold text-amber-800">
                   {order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment : order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
@@ -146,11 +146,12 @@ export default function OrderManager({ onStockChange, onUpdate, samples = false,
                 </p>
               )}
               <p className="font-bold">{readOnly ? 'Your subtotal' : 'Total'} {money.format(order.totalAmount)}</p>
-              <p className="mt-2 text-sm text-gray-700">Delivery · {order.deliveryAddress}</p>
+              <p className="mt-2 text-sm text-gray-700">{order.pickup?'Pickup':'Delivery'} · {order.deliveryAddress}</p>
               {order.mobileVerified && <p className="text-xs font-semibold text-green-700">Delivery mobile verified by OTP</p>}
+              {order.pickup && order.status==='packed' && <p>Ready for pickup · awaiting buyer confirmation.</p>}
               <OrderHelp order={order}/>
               <Shipment key={order.shipment?.revision} shipment={order.shipment} />
-              {!readOnly && ['packed','shipped'].includes(order.status) && <ShipmentEditor
+              {!readOnly && !order.pickup && ['packed','shipped'].includes(order.status) && <ShipmentEditor
                 key={order.status + (order.shipment?.revision || 0)} order={order} busy={!!busy}
                 onSave={shipment => update(order, 'shipped', shipment)} />}
               {order.returnStatus && <p className="mt-3 break-words text-sm">Reason · {order.returnReason}. Refund and restocking are separate.</p>}

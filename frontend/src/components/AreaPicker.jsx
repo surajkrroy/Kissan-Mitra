@@ -45,8 +45,8 @@ export default function AreaPicker({ point, onChange, farm = false, disabled = f
   return <div className="text-sm">
     {point && <p role="status" className="mb-2 font-semibold text-green-800">{farm ? 'Farm area attached' : 'Using approximate location'}</p>}
     <p className="mb-3 text-xs leading-5 text-slate-600">{farm
-      ? 'Optional. Only use this while at the farm. Saving adds a rounded area to this crop so buyers can estimate distance. Avoid private addresses.'
-      : 'Location is rounded and used for straight-line estimates. Clear it or reload to reset nearby search.'}</p>
+      ? 'Optional. Only use this while at the farm. Saving adds a rounded area to this crop for distance estimates and road routing. Avoid private addresses.'
+      : 'Nearby search uses straight-line distance. Road delivery shares rounded areas with the routing service. Clear it or reload to reset nearby search.'}</p>
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" onClick={locate} disabled={disabled || busy}
         className="km-button min-h-10 px-3 py-2 disabled:opacity-60">

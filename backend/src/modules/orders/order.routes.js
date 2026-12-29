@@ -13,12 +13,14 @@ const customerReviews = require("./customerReviews");
 const requirePrepayment = req => req.app.locals.requirePrepayment === true || process.env.KM_REQUIRE_PREPAYMENT === "1";
 router.use(authenticate);
 const {tradeQuotes,enforceTrade} = require('../catalogue/trade.mjs');
+const {routesFor}=require("./logistics");
 const { quote, sampleQuote, enforce, settlement } = require("./delivery");
 const User = require("../users/user.model");
 const { area } = require("../catalogue/nearby");
 router.use("/support", require("./support"));
 router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
-  const { ids, center } = req.body || {};
+  const { ids, center, pickup=false } = req.body || {};
+  if (typeof pickup!=='boolean'||(pickup&&req.body.sample)) return res.status(422).json({message:'Invalid pickup selection.'});
   if (!Array.isArray(ids) || !ids.length || ids.length>30 || !ids.every(id=>typeof id==="string" && mongoose.isObjectIdOrHexString(id)))
     return res.status(422).json({message:"Check cart items."});
   const products = await Product.find({_id:{$in:ids},status:"active"}).lean();
@@ -26,10 +28,12 @@ router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
   const amounts=req.body.quantities;
   if (amounts!==undefined && (!Array.isArray(amounts) || amounts.length!==ids.length ||
     amounts.some(n=>!Number.isFinite(n)||n<=0))) return res.status(422).json({message:'Invalid quantities.'});
+  const routes=await routesFor(products,center,pickup);
   const lines=amounts ? tradeQuotes(products,new Map(ids.map((id,i)=>[id.toLowerCase(),amounts[i]]))) : new Map();
   res.set("Cache-Control","no-store").json({data:products.map(p=>{
-    if (req.body.sample===true) return sampleQuote(p,center);
-    const q=quote(p,center);
+    const kg=amounts?.[ids.findIndex(id=>id.toLowerCase()===String(p._id))];
+    if (req.body.sample===true) return sampleQuote(p,center,routes,kg);
+    const q=quote(p,center,{pickup,routes,kg});
     const line=lines.get(q.id);
     if (line) {
       q.trade=line;
@@ -119,7 +123,8 @@ function farmerView(order, farmerId) {
 
 router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
   const { items, deliveryAddress, paymentMethod = "cod", attemptId: bodyId, scenario } = req.body || {};
-  const { sample = false, sampleNote = "" } = req.body || {};
+  const { sample = false, sampleNote = "",pickup=false } = req.body || {};
+  if (typeof pickup!=='boolean'||(pickup&&sample)) return res.status(422).json({message:'Invalid pickup selection.'});
   if (typeof sample !== "boolean" || typeof sampleNote !== "string" ||
       (!sample && sampleNote) || sampleNote.length > 300) {
     return res.status(422).json({ message: "Invalid sample details." });
@@ -172,9 +177,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     return res.status(422).json({ message: "Test payment " + reason + ". No order placed. Your cart is unchanged." });
   }
   const receiptId = req.user.id + ":" + attemptId;
-  const center = area(req.body.center);
+  const center = pickup ? null : area(req.body.center);
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod]), ...(sample ? ["sample", sampleNote.trim()] : []), ...(center ? [center] : [])]))
+    .update(JSON.stringify([items, deliveryAddress.trim(), ...(paymentMethod === "simulator" ? [] : [paymentMethod]), ...(sample ? ["sample", sampleNote.trim()] : []), ...(pickup ? ["pickup"] : []), ...(center ? [center] : [])]))
     .digest("hex");
   // Honour completed retries from before a policy change. A new order needs
   // an independent provider check, never a client-selected approval scenario.
@@ -196,9 +201,11 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     const count = await Product.countDocuments({ _id: { $in: [...normalized.keys()] }, ...await review.publicScope(req) });
     if (count !== normalized.size) return res.status(409).json({ message: "A listing is unavailable. Review your cart." });
   }
-  if (online && !await Receipt.exists({_id:receiptId, "orders.0":{$exists:true}})) {
+  let routes;
+  if (!await Receipt.exists({_id:receiptId, "orders.0":{$exists:true}})) {
     const crops = await Product.find({_id:{$in:[...normalized.keys()]}}).lean();
-    for (const p of crops) enforce(p, center, normalized.get(String(p._id)), paymentMethod);
+    routes=await routesFor(crops,center,pickup);
+    if (online) for (const p of crops) enforce(p, center, normalized.get(String(p._id)), paymentMethod,sample,pickup,routes);
   }
   const paid = online && await razorpay.prepare(Receipt, receiptId, fingerprint, normalized, expectedPrices, req.body.proof);
   if (paid?.checkout) return res.status(202).set("Cache-Control", "no-store").json({ checkout: paid.checkout });
@@ -249,12 +256,13 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
 
         const farmerId = String(product.farmer);
         if (!groups.has(farmerId)) groups.set(farmerId, []);
-        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod, sample), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: unitPrice, quantityKg,
+        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod, sample,pickup,routes), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: unitPrice, quantityKg,
           ...(line && {tier:line.tier,groupKg:line.groupKg,variety:product.trade.variety,grade:product.trade.grade}),
           lineTotal: (line?.linePaise ?? Math.round(unitPrice * quantityKg * 100)) / 100 });
       }
       const documents = Array.from(groups.values(), items => ({
         buyer: req.user.id,
+        ...(pickup && {pickup:true}),
         ...(sample && { sample: true, sampleNote: sampleNote.trim() }),
         ...((simulation || online) && { testPaymentId: attemptId }),
         ...(online && { razorpayTestPayment: paid.id }),
@@ -352,7 +360,7 @@ router.patch("/:id/status", allowRoles("buyer", "farmer"), asyncHandler(async (r
   const allowedTransitions = { placed: ["accepted", "cancelled"], accepted: ["packed", "cancelled"], packed: ["shipped"], shipped: ["delivered"] };
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ success: false, message: "Order not found" });
-  if (buyer && (String(order.buyer) !== req.user.id || !["cancelled", "return_requested"].includes(nextStatus))) {
+  if (buyer && (String(order.buyer) !== req.user.id || !(order.pickup&&nextStatus==="delivered") && !["cancelled", "return_requested"].includes(nextStatus))) {
     return res.status(403).json({ success: false, message: "Action not allowed" });
   }
   if (!buyer &&
@@ -362,6 +370,10 @@ router.patch("/:id/status", allowRoles("buyer", "farmer"), asyncHandler(async (r
   // The original shipment and status commit together. Later corrections use a
   // revision so a stale tab cannot silently overwrite another dispatch update.
   let shipment;
+  if (order.pickup) {
+    allowedTransitions.packed=buyer?['delivered']:[];
+    if(req.body.shipment!==undefined) return res.status(409).json({message:'Pickup orders cannot be shipped.'});
+  }
   if (req.body.shipment !== undefined) {
     const { partner, trackingId, revision } = req.body.shipment || {};
     if (nextStatus !== "shipped" || !["packed", "shipped"].includes(order.status)) {

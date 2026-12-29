@@ -169,7 +169,8 @@ function ProductView({ id }) {
   }]).at(-1)
   const otherKg = t ? preview(1).rate.groupKg-inCart-1 : 0
   const available = Math.max(0, Math.min(Math.floor(stock),t ? t.maximum-otherKg : Infinity) - inCart)
-  const minimum = Math.max(1,(t?.minimum||1)-otherKg-inCart,(delivery?.minimumKg || product.delivery?.minimumKg || 1)-inCart)
+  const deliveryMin=delivery?.minimumKg || product.delivery?.minimumKg || 1
+  const minimum = Math.max(1,(t?.minimum||1)-otherKg-inCart,(product.pickupKg?Math.min(product.pickupKg,deliveryMin):deliveryMin)-inCart)
   const offset=otherKg+inCart
   const first=t && offset+minimum>=t.threshold ? Math.ceil((offset+minimum)/5)*5-offset : minimum
   const quantity = chosen ?? first

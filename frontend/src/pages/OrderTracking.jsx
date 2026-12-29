@@ -18,7 +18,7 @@ function Timeline({ order }) {
   const cancelled = order.status === 'cancelled'
   const steps = cancelled
     ? [...stages.filter(stage => dates.has(stage)), 'cancelled']
-    : [...stages, ...history.filter(row => row.status.startsWith('return')).map(row => row.status)]
+    : [...stages.filter(s=>!order.pickup||s!=="shipped"), ...history.filter(row => row.status.startsWith('return')).map(row => row.status)]
   const latest = order.returnStatus || order.status
 
   const horizontal = steps.length <= 5
@@ -147,6 +147,8 @@ function TrackingDetails({ id }) {
                 {busy ? 'Cancelling…' : 'Cancel order'}
               </button>
             )}
+            {order.pickup && order.status==='packed' && user?.role==='buyer' && <button className="km-button mt-3" disabled={busy}
+              onClick={()=>{if(window.confirm('Have you collected all items from this farm?')) change('delivered')}}>Confirm farm pickup</button>}
             {user?.role === 'buyer' && order.status === 'delivered' && !order.returnStatus && (
               <form className="mt-6 border-t border-gray-200 pt-4" onSubmit={event => {
                 event.preventDefault()
@@ -189,7 +191,7 @@ function TrackingDetails({ id }) {
               {order.canUpdateStatus === false ? 'Your subtotal' : 'Order total'}
               <span>{price.format(order.totalAmount)}</span>
             </p>
-            {!order.testPaymentId && !order.sample && <p className="mt-3 text-sm">Cash on delivery</p>}
+            {!order.testPaymentId && !order.sample && <p className="mt-3 text-sm">{order.pickup?'Cash at pickup':'Cash on delivery'}</p>}
             {order.testPaymentId && (
               <p className="mt-3 text-sm font-semibold text-amber-800">
                 {order.razorpayTestPayment ? 'Razorpay Test · ' + order.razorpayTestPayment : order.labTransaction ? 'UPI Lab · ' + order.labTransaction : 'Local test'} · {order.status === 'cancelled' ? 'Order cancelled' : 'Simulated approval'} · No payment due
@@ -200,7 +202,7 @@ function TrackingDetails({ id }) {
             )}
             <OrderHelp order={order}/>
               <Shipment key={order.shipment?.revision} shipment={order.shipment} />
-            <h3 className="mt-6 flex items-center gap-2 border-t border-green-900/10 pt-5 font-semibold"><Icon name="Location"/>Delivery address</h3>
+            <h3 className="mt-6 flex items-center gap-2 border-t border-green-900/10 pt-5 font-semibold"><Icon name="Location"/>{order.pickup?'Pickup contact':'Delivery address'}</h3>
             {order.mobileVerified && <p className="text-xs font-semibold text-green-700">Delivery mobile verified by OTP</p>}
             <p className="mt-1 whitespace-pre-line text-gray-600">{order.deliveryAddress}</p>
           </section>

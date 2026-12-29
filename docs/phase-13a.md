@@ -13,9 +13,9 @@ Farmer rates in INR per 1 kg, 5 kg or quintal convert to per-kg prices. Round ea
 
 For configured listings use a 5 kg minimum and 5,000 kg maximum, subject to narrower farmer limits. Count all configured grades and varieties of the same named crop from one farmer toward the cap. Apply the strictest matching batch limits. Conflicting thresholds require separate orders. Vehicle capacity and density constraints are a separate increment.
 
-## Confirmed backlog • Q60–80
+## Confirmed decisions • Q60–80
 
-These are requirements, not a release checklist marked complete.
+See implementation notes below for partial coverage.
 
 | Decision | Acceptance rule |
 | --- | --- |
@@ -50,3 +50,11 @@ These groups overlap in the source roadmap. A decision in the index records inte
 | Q49 | See sample increment. | Online payment compatibility remains open. |
 
 Code review scope is the repository. Staging deployment and real payments are not certified here.
+
+## Logistics increment • Q16–18, Q22–24, Q60, Q63
+
+- Pickup is opt-in per listing. The farmer sets a 5–5,000 kg pickup minimum. Ordinary trade and inventory constraints still apply. A cart uses a single receipt method. Pickup skips routing and takes contact details only. Orders split by farmer. The buyer confirms collection after packing. No courier shipment is created. Q72 handover OTP and photo remain pending.
+- Road mode uses six non-decreasing farmer minimums, maximum radius, one-way duration and per-listing trip budget. Regular distance minimums do not apply to samples. The order server rechecks the load and the farm coordinates. It ignores client route estimates. No route means no road checkout. Existing straight-line policies remain supported.
+- For road mode set KM_OSRM_URL on the backend to a trusted OSRM-compatible HTTPS base URL with driving coverage. Local development also permits loopback HTTP. Configure the base before publishing road-only listings. Only rounded endpoint coordinates are used for routing. No public fallback is enabled. Check route coverage on staging before use. The local integration test uses a controlled HTTP fixture.
+- Loose load is limited by usable volume times bulk density and payload. Packed load assumes whole boxes, fixed orientation, usable stacking height and full tare, including a partial last box. Trips are estimated independently per listing. Snapshot values include road km, minutes, kg per trip and trip count or pickup location.
+- Pending work includes preset vehicles, actual carrier confirmation, combined loads, multi-vehicle scheduling, freshness checks between trips, fees and farmer contributions. Existing payment policies remain in place pending fulfilment-specific migration.
