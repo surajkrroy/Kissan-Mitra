@@ -51,6 +51,7 @@ app.get(["/api/health", "/api/v1/health"], (_req, res) => {
   const connected = mongoose.connection.readyState === 1;
   res.set("Cache-Control", "no-store").status(connected ? 200 : 503).json({
     success: connected, api: "ok", ...(staging && { environment: "staging" }), database: connected ? "connected" : "disconnected",
+    ...(staging && /^[0-9a-f]{40}$/i.test(process.env.RENDER_GIT_COMMIT || "") && { revision: process.env.RENDER_GIT_COMMIT.slice(0,12) }),
   });
 });
 app.use("/api/v1/mobile", require("./modules/auth/mobile").router);

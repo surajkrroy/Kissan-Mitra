@@ -1226,4 +1226,35 @@ test('order and inventory lifecycle', {
     await change('delivered')
     assert.deepEqual((await get('jobs')).data,[])
   })
+
+  await t.test('12 saved addresses are private, opt-in, bounded and revision checked',async t=>{
+    const initial=app.locals.profileEdits
+    t.after(()=>{app.locals.profileEdits=initial})
+    const url='auth/addresses'
+    const entry={label:'Home',fullName:'Test Buyer',mobile:'9000000000',address:'House 10',city:'Ranchi',pinCode:'834001'}
+    const send=(method,id,token,revision,entry,status)=>request(method,url+(id?'/'+id:''),token,{revision,entry},status)
+    const add=(entry,status)=>send('POST',null,buyer,0,entry,status)
+    app.locals.profileEdits=false
+    if(process.env.KM_PROFILE_EDITS!=='1') await add(entry,403)
+    app.locals.profileEdits=true
+    await request('GET',url,farmer,undefined,403)
+    await request('GET',url,null,undefined,401)
+    for(const bad of [{mobile:'bad'},{pinCode:'001'},{city:' '},{_id:buyer},{role:'admin'}])
+      await add({...entry,...bad},422)
+    const saved=await add(entry,201)
+    assert.equal(saved.revision,1)
+    const id=saved.data[0]._id
+    assert.equal((await request('GET',url,buyer)).data[0].city,'Ranchi')
+    assert.equal((await request('GET','auth/me',buyer)).user.addresses,undefined)
+    const other=await register('otherAddress','buyer')
+    assert.deepEqual((await request('GET',url,other)).data,[])
+    await send('DELETE',id,other,0,null,404)
+    await send('PUT',id,other,0,entry,404)
+    await send('POST',null,buyer,1,{...entry,label:'home'},422)
+    const changed=await send('PUT',id,buyer,1,{...entry,city:'Giridih'},200)
+    assert.equal(changed.data[0].city,'Giridih')
+    await send('DELETE',id,buyer,1,null,409)
+    assert.deepEqual((await send('DELETE',id,buyer,2,null,200)).data,[])
+    await send('PUT',id,buyer,2,entry,409)
+  })
 })

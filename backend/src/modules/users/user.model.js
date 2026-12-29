@@ -48,6 +48,12 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    addressRevision: { type:Number, select:false, default:undefined },
+    addresses: {
+      type:[new mongoose.Schema({
+        label:String, fullName:String, mobile:String, address:String, city:String, pinCode:String
+      })], select:false, default:undefined
+    },
     partner: {
       type:new mongoose.Schema({
         vehicle:String, plate:String, payloadKg:Number, status:{type:String,enum:['pending','approved','rejected']},

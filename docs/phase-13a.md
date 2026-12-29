@@ -68,3 +68,9 @@ Partner reviews are in the existing admin Verification section. Inspect original
 An approved partner shares their code with farmers. From a packed non-pickup order the farmer invites one partner for the entire order. The estimated per-trip crop weight must fit the declared payload. The partner confirms actual loading feasibility including packaging. Before acceptance only crop, pickup locality, route estimate and load details are shown. After acceptance, the active job includes the destination. The farmer may withdraw before dispatch. Dispatch creates a tracking reference, and delivery removes the job from the partner feed. The partner cannot list other orders or mark delivery complete.
 
 Remaining work includes automated matching, partner fees and contributions before checkout, availability and trip scheduling, proof and buyer delivery confirmation. Current dispatch uses the existing farmer completion flow. Test fixtures emulate the SMS provider and never send messages.
+
+## Phase 11–12 • buyer address book
+
+Profile manages up to ten labelled addresses per buyer. Writes follow the existing profile editing flag and database grants. Address records are excluded from account responses and fetched from the buyer-only endpoint with no-store. Changes use a book revision check. Checkout copies only the selected contact and address fields and clears the previous area so distance-limited orders need a fresh destination. Pickup does not show the address selector. Changes do not rewrite earlier orders.
+
+Staging health includes a short revision when the host supplies a valid RENDER_GIT_COMMIT. Compare it against the intended deployment before reporting the release live.

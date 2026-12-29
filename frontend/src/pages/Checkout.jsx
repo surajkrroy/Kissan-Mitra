@@ -1,3 +1,4 @@
+import { CheckoutAddresses } from '../components/Addresses'
 import { priceCart, lineAmount } from '../services/trade'
 import { useQuote } from '../services/useQuote'
 import {TransportChoice,TripDetails} from '../components/Transport'
@@ -332,6 +333,7 @@ function Checkout() {
                     <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-green-800 text-sm text-white">1</span> {pickup?'Pickup contact':'Delivery address'}
                   </h2>
 
+                  {!pickup && <CheckoutAddresses disabled={loading} choose={entry=>{setForm(entry);setArea(null);setError("")}}/>}
                   <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label htmlFor="fullName" className="block text-sm font-semibold text-gray-700 mb-2">

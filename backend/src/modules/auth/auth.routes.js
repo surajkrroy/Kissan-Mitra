@@ -11,6 +11,7 @@ const { authenticate, allowRoles } = require("../../middleware/auth");
 
 const router = express.Router();
 
+router.use("/addresses", authenticate, allowRoles("buyer"), require("./addresses"));
 router.use("/partner", authenticate, require("./partner"));
 router.post("/register", register);
 router.post("/login", login);

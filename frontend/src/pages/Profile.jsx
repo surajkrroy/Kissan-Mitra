@@ -1,3 +1,4 @@
+import { AddressBook } from '../components/Addresses'
 import { FarmerReview } from '../components/FarmerReview'
 import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -87,6 +88,7 @@ export default function Profile() {
             <button disabled={busy || !dirty} className="km-button disabled:opacity-50">{busy ? 'Saving…' : 'Save changes'}</button>
           </div>}
         </form>
+        {user.role==='buyer' && <AddressBook key={user.id}/>}
         </div>
       </div>
     </div>
