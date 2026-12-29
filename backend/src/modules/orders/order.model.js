@@ -3,6 +3,7 @@ const orderItemSchema = new mongoose.Schema({
   product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
   farmer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   name: { type: String, required: true },
+  tier:{type:String,enum:['retail','wholesale']}, variety:String, grade:String, groupKg:Number,
   pricePerKg: { type: Number, required: true, min: 0 },
   quantityKg: { type: Number, required: true, min: 0.01 },
   review: {

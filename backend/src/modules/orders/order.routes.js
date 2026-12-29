@@ -12,6 +12,7 @@ const { verifiedContact } = require("../auth/mobile");
 const customerReviews = require("./customerReviews");
 const requirePrepayment = req => req.app.locals.requirePrepayment === true || process.env.KM_REQUIRE_PREPAYMENT === "1";
 router.use(authenticate);
+const {tradeQuotes,enforceTrade} = require('../catalogue/trade.mjs');
 const { quote, enforce, settlement } = require("./delivery");
 const User = require("../users/user.model");
 const { area } = require("../catalogue/nearby");
@@ -22,7 +23,23 @@ router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
     return res.status(422).json({message:"Check cart items."});
   const products = await Product.find({_id:{$in:ids},status:"active"}).lean();
   if (products.length!==ids.length) return res.status(409).json({message:"A crop is unavailable. Review your cart."});
-  res.set("Cache-Control","no-store").json({data:products.map(p=>quote(p,center))});
+  const amounts=req.body.quantities;
+  if (amounts!==undefined && (!Array.isArray(amounts) || amounts.length!==ids.length ||
+    amounts.some(n=>!Number.isFinite(n)||n<=0))) return res.status(422).json({message:'Invalid quantities.'});
+  const lines=amounts ? tradeQuotes(products,new Map(ids.map((id,i)=>[id.toLowerCase(),amounts[i]]))) : new Map();
+  res.set("Cache-Control","no-store").json({data:products.map(p=>{
+    const q=quote(p,center);
+    const line=lines.get(q.id);
+    if (line) {
+      q.trade=line;
+      q.minimumKg=Math.max(q.minimumKg,line.minimumKg);
+      if (line.tier==='wholesale') {
+        if (q.payment==='cod') q.issue='This crop needs an online method for wholesale.';
+        q.payment='online';
+      }
+    }
+    return q;
+  })});
 }));
 
 router.post("/:id/reviews/:product", allowRoles("buyer"), customerReviews.submit);
@@ -202,14 +219,18 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
       // Concurrent submissions conflict here, before stock or lab activity.
       await Receipt.updateOne({ _id: receiptId }, { $inc: { revision: 1 } }, { session });
       const groups = new Map();
+      const listings=await Product.find({_id:{$in:[...normalized.keys()]}}).session(session).lean();
+      const lines=sample ? new Map() : tradeQuotes(listings,normalized);
       for (const [productId, quantityKg] of normalized) {
+        const line=lines.get(productId);
+        enforceTrade(line,paymentMethod);
         const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { returnDocument: "after", session });
         if (!product) { const error = new Error("One or more products are unavailable or have insufficient stock"); error.statusCode = 409; throw error; }
         if (!groups.has(String(product.farmer)) && !await review.canList(req, product.farmer, session)) {
           throw Object.assign(new Error("A listing is awaiting farmer approval. Review your cart."), { statusCode: 409 });
         }
         // A mismatch aborts the whole checkout, including earlier stock deductions.
-        if (expectedPrices.has(productId) && expectedPrices.get(productId) !== product.pricePerKg) {
+        if (expectedPrices.has(productId) && expectedPrices.get(productId) !== (line?.price ?? product.pricePerKg)) {
           const error = new Error("Price changed. Remove " + product.name + " and add it again to review the new price.");
           error.statusCode = 409;
           throw error;
@@ -226,7 +247,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
 
         const farmerId = String(product.farmer);
         if (!groups.has(farmerId)) groups.set(farmerId, []);
-        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: product.pricePerKg, quantityKg, lineTotal: Math.round(product.pricePerKg * quantityKg * 100) / 100 });
+        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: line?.price ?? product.pricePerKg, quantityKg,
+          ...(line && {tier:line.tier,groupKg:line.groupKg,variety:product.trade.variety,grade:product.trade.grade}),
+          lineTotal: (line?.linePaise ?? Math.round(product.pricePerKg * quantityKg * 100)) / 100 });
       }
       const documents = Array.from(groups.values(), items => ({
         buyer: req.user.id,

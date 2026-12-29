@@ -13,11 +13,22 @@ const escapeRegex = (value) =>
 
 const validId = (id) => mongoose.isValidObjectId(id);
 
+const {validateTrade,perKg} = require('./trade.mjs');
+function validatePricing(body,existing) {
+  if (body.trade === undefined && !existing?.trade) return;
+  const t = body.trade === undefined ? existing.trade : body.trade;
+  const error = validateTrade(t, typeof body.category==='string'?body.category.trim():existing?.category);
+  if (error) return error;
+  const rate = perKg(t.retail,t.unitKg);
+  if (body.pricePerKg!==undefined && Number(body.pricePerKg)!==rate) return 'Retail price does not match the selected unit.';
+  if (body.trade!==undefined) body.pricePerKg=rate;
+}
+
 const editableFields = [
   "name",
   "description",
   "category",
-  "pricePerKg",
+  "pricePerKg", "trade",
   "quantityKg",
   "location",
   "farmArea", "paymentMode", "delivery",
@@ -273,7 +284,7 @@ router.post(
     if (!await review.canList(req, req.user.id)) {
       return res.status(403).json({ message: "Farmer approval is required before publishing. Open My profile." });
     }
-    const error = validateProductInput(req.body);
+    const error = validatePricing(req.body) || validateProductInput(req.body);
 
     if (error) {
       return res.status(422).json({ success: false, message: error });
@@ -284,7 +295,7 @@ router.post(
       name: req.body.name.trim(),
       description: req.body.description || "",
       category: req.body.category.trim(),
-      pricePerKg: Number(req.body.pricePerKg),
+      trade:req.body.trade, pricePerKg: Number(req.body.pricePerKg),
       quantityKg: Number(req.body.quantityKg),
       location: req.body.location.trim(),
       paymentMode:req.body.paymentMode, delivery:req.body.delivery,
@@ -352,7 +363,7 @@ router.patch(
       });
     }
 
-    const error = validateProductInput(req.body, true);
+    const error = validatePricing(req.body,product) || validateProductInput(req.body, true);
 
     if (error) {
       return res.status(422).json({ success: false, message: error });

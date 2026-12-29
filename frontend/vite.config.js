@@ -3,5 +3,6 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
+  server: { fs: { allow: ['.', '../backend/src/modules/catalogue/trade.mjs'] } },
   plugins: [react(), tailwindcss()],
 })

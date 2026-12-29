@@ -45,6 +45,7 @@ export default function CropCard({ product, list = false }) {
     <div className="flex min-w-0 flex-1 flex-col p-4">
       <h3 className={'truncate text-lg font-bold ' + (list ? 'pr-10' : '')}>{product.name}</h3>
       <p className="mt-1 truncate text-sm text-slate-600">{product.location} · {product.farmer?.name || 'Farmer'}</p>
+      {product.trade && <p className="mt-2 text-sm font-semibold text-green-800">Wholesale ₹{Math.round(product.trade.wholesale*100)/(100*product.trade.unitKg)}/kg · {product.trade.threshold} kg+</p>}
       <p className="mt-2 mb-2 text-xs font-medium text-green-800">
         {product.paymentMode==='online'?'Online only':product.paymentMode==='cod'?'COD only':'COD or online'}
         {product.delivery && ' · '+product.delivery.rangeKm+' km limit · from '+product.delivery.minimumKg+' kg'}

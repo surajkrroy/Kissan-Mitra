@@ -4,6 +4,10 @@ const productSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
   description: { type: String, trim: true, maxlength: 2000, default: "" },
   category: { type: String, required: true, trim: true, maxlength: 60 },
+  trade: {type:new mongoose.Schema({
+    variety:{type:String,trim:true},grade:{type:String,trim:true},
+    unitKg:Number,retail:Number,wholesale:Number,threshold:Number,minimum:Number,maximum:Number
+  },{_id:false}),default:undefined},
   pricePerKg: { type: Number, required: true, min: 0.01 },
   quantityKg: { type: Number, required: true, min: 0 },
   location: { type: String, required: true, trim: true, maxlength: 160 },

@@ -1,3 +1,4 @@
+import { perKg, priceCart, stepBy, linePaise } from '../services/trade'
 import { useQuote } from '../services/useQuote'
 import { Terms, Destination } from '../components/Delivery'
 import { CustomerReviews } from '../components/CustomerReviews'
@@ -100,6 +101,7 @@ function ProductView({ id }) {
       const cartItem = {
         id: String(product._id),
         name: product.name,
+        trade: product.trade,
         price: Number(product.pricePerKg),
         quantity: newQuantity,
         stock,
@@ -161,13 +163,25 @@ function ProductView({ id }) {
   const price = Number(product.pricePerKg) || 0
   const cart = readCart(key)
   const inCart = cart.find(row => row.id === id)?.quantity || 0
-  const available = Math.max(0, Math.floor(stock) - inCart)
-  const minimum = Math.max(1,(delivery?.minimumKg || product.delivery?.minimumKg || 1)-inCart)
-  const quantity = chosen ?? minimum
-  const valid = product.status === 'active' && Number.isInteger(Number(quantity)) &&
+  const t=product.trade
+  const preview = n => priceCart([...cart.filter(i=>i.id!==id),{
+    id,farmerId:product.farmer?._id,category:product.category,name:product.name,trade:t,quantity:inCart+n,price
+  }]).at(-1)
+  const otherKg = t ? preview(1).rate.groupKg-inCart-1 : 0
+  const available = Math.max(0, Math.min(Math.floor(stock),t ? t.maximum-otherKg : Infinity) - inCart)
+  const minimum = Math.max(1,(t?.minimum||1)-otherKg-inCart,(delivery?.minimumKg || product.delivery?.minimumKg || 1)-inCart)
+  const offset=otherKg+inCart
+  const first=t && offset+minimum>=t.threshold ? Math.ceil((offset+minimum)/5)*5-offset : minimum
+  const quantity = chosen ?? first
+  const selected=preview(Number(quantity))
+  const rate=selected.rate
+  const bulk=rate?.tier==='wholesale'
+  const blocked=bulk && product.paymentMode==='cod'
+  const next=n=>change(Math.min(available,Math.max(first,Math.floor(Number(quantity))+stepBy(selected,n))))
+  const valid = !rate?.issue && !blocked && product.status === 'active' && Number.isInteger(Number(quantity)) &&
     Number(quantity) >= minimum && Number(quantity) <= available
   const buyer = !user || user.role === 'buyer'
-  const total = Math.round(price * 100) * Number(quantity) / 100
+  const total = linePaise(selected.price,Number(quantity))/100
   const categoryPath = '/marketplace?category=' + encodeURIComponent(product.category)
 
   function change(value) {
@@ -190,12 +204,18 @@ function ProductView({ id }) {
           <div className="min-w-0 wrap-anywhere">
             <span className="inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">{product.category}</span>
             <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{product.name}</h1>
-            <p className="my-4 text-3xl font-bold text-green-700">₹{price.toFixed(2)} <span className="text-base font-normal">/ kg</span></p>
+            <p className="my-4 text-3xl font-bold text-green-700">₹{selected.price} <span className="text-base font-normal">/ kg</span></p>
             <dl className="grid grid-cols-2 gap-4 border-y border-slate-100 py-4 text-sm">
               <div><dt className="text-slate-600">Available stock</dt><dd className="mt-1 font-bold">{stock} kg</dd></div>
               <div><dt className="text-slate-600">Harvest date</dt><dd className="mt-1 font-bold">{product.harvestDate ?
                 new Date(product.harvestDate).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' }) : 'Not listed'}</dd></div>
             </dl>
+            {t && <div className="mt-3 space-y-1 rounded-xl bg-green-950 p-4 text-sm text-white">
+              <strong>{t.variety} · Grade {t.grade}</strong>
+              <p>Retail ₹{price}/kg · {t.minimum} kg minimum</p>
+              <p>Wholesale ₹{perKg(t.wholesale,t.unitKg)}/kg from {t.threshold} kg</p>
+              <p>Up to {t.maximum} kg · Wholesale in multiples of 5 kg, online only</p>
+            </div>}
             <Terms product={product}/>
             <h2 className="mt-4 font-bold">About this crop</h2>
             <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-slate-600">{product.description || 'No description supplied.'}</p>
@@ -224,22 +244,23 @@ function ProductView({ id }) {
             <label htmlFor="kg" className="font-bold">Quantity (kg)</label>
             <div className="my-3 flex items-center overflow-hidden rounded-xl border border-slate-200">
               <button className="size-12 bg-green-50 text-xl disabled:opacity-40" aria-label="Decrease quantity"
-                disabled={!available || quantity <= minimum} onClick={() => change(Math.max(minimum, Math.floor(Number(quantity)) - 1))}>−</button>
+                disabled={!available || quantity <= first} onClick={() => next(-1)}>−</button>
               <input id="kg" className="min-w-0 flex-1 text-center font-bold" type="number" min={minimum} step="1"
                 max={available} value={quantity} disabled={!available} onChange={e => change(e.target.value)} />
               <button className="size-12 bg-green-50 text-xl disabled:opacity-40" aria-label="Increase quantity"
-                disabled={!available || quantity >= available} onClick={() => change(Math.min(available, Math.max(minimum, Math.floor(Number(quantity)) + 1)))}>+</button>
+                disabled={!available || quantity >= available} onClick={() => next(1)}>+</button>
             </div>
             <div className="mb-3 flex flex-wrap gap-2">
-              {[...new Set([minimum,5,10,25])].filter(n=>n>=minimum && n<=available).map(n=>
+              {[...new Set([first,5,10,25,...(t?[t.threshold-offset]:[])])].filter(n=>n>=minimum && n<=available && !preview(n).rate?.issue).map(n=>
                 <button key={n} aria-pressed={Number(quantity)===n} onClick={()=>change(n)}
                   className="min-h-11 rounded-xl border border-green-900/15 px-3 text-sm font-semibold aria-pressed:border-green-700 aria-pressed:bg-green-50">{n} kg</button>)}
             </div>
             <p className="text-sm text-slate-600">{inCart} kg in cart · {available} kg can be added</p>
             {inCart > 0 && <Link to="/cart" className="text-sm font-semibold underline">Review cart</Link>}
-            {!valid && <p className="mt-2 text-sm text-amber-800">{available >= minimum ? 'Choose '+minimum+'–'+available+' kg in whole kilograms.' : 'Insufficient stock for this quantity.'}</p>}
+            {t && <p className="mt-2 text-sm text-green-800" aria-live="polite">{bulk?'Wholesale':'Retail'} · {rate.groupKg} kg across matching batches</p>}
+            {blocked || rate?.issue ? <p className="mt-2 text-sm text-amber-900">{blocked?'This listing only accepts COD. Wholesale requires online payment.':rate.issue}</p> : !valid && <p className="mt-2 text-sm text-amber-800">{available >= minimum ? 'Choose '+minimum+'–'+available+' kg in whole kilograms.' : 'Insufficient stock for this quantity.'}</p>}
             <div className="my-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-green-50 p-4">
-              <span>Subtotal</span><output aria-live="polite" className="text-2xl font-bold text-green-800">{valid ? '₹' + total.toFixed(2) : '—'}</output>
+              <span>{inCart ? 'Added quantity' : 'Subtotal'}</span><output aria-live="polite" className="text-2xl font-bold text-green-800">{valid ? '₹' + total.toFixed(2) : '—'}</output>
             </div>
             {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
             <button className="km-button w-full disabled:opacity-50" onClick={() => addToCart(false)} disabled={!valid}><Icon name="Cart" />Add to Cart</button>

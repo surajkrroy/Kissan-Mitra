@@ -1,3 +1,4 @@
+import { priceCart, lineAmount } from '../services/trade'
 import { useQuote } from '../services/useQuote'
 import { Destination } from '../components/Delivery'
 import { ReviewHeader, OrderReview } from '../components/OrderReview'
@@ -92,17 +93,19 @@ function Checkout() {
   }, [key, pendingKey])
 
 
-  const { area,setArea,rows,error:quoteError }=useQuote(cartItems.map(item=>item.id))
+  const priced=priceCart(cartItems)
+  const { area,setArea,rows,error:quoteError }=useQuote(cartItems.map(item=>item.id),cartItems.map(item=>item.quantity))
   const limited=rows?.some(row=>row.rangeKm)
   const cod=policy==='standard' && rows?.every(row=>row.payment!=='online')
   const online=rows?.every(row=>row.payment!=='cod')
   const methods=[...(cod?['cod']:[]),...(online && razorpay?['razorpay-test']:[]),
     ...(online && lab?['upi-lab']:[]),...(online && simulator?['approve','decline','cancel']:[])]
   const method=methods.includes(choice)?choice:methods[0]
-  const checks=cartItems.map(item=>{
+  const checks=priced.map(item=>{
     const row=rows?.find(q=>q.id===item.id)
     if(!row)return {item,issue:'Checking availability…'}
-    const issue=row.issue || (Math.max(item.quantity,row.minimumKg)>row.stock?'Insufficient stock for this delivery.':
+    const changed=row.trade?.price!==item.rate?.price || row.trade?.tier!==item.rate?.tier
+    const issue=row.issue || (changed?'Pricing changed. Remove this crop and add it again.':'') || row.trade?.issue || (Math.max(item.quantity,row.minimumKg)>row.stock?'Insufficient stock for this delivery.':
       item.quantity<row.minimumKg?'Increase to '+row.minimumKg+' kg to continue.':'')
     return {item,row,issue}
   })
@@ -114,16 +117,16 @@ function Checkout() {
       setError('Cart changed. Review it again.')
       return
     }
-    const updated=cartItems.map(i=>i===item?{...i,quantity}:i)
+    const updated=cartItems.map(i=>i.id===item.id?{...i,quantity}:i)
     try{
       localStorage.setItem(key,JSON.stringify(updated))
       setCartItems(updated)
       setError('')
     }catch{setError('Unable to update the cart. Check browser storage.')}
   }
-  const total = cartItems.reduce(
+  const total = priced.reduce(
     (sum, item) =>
-      sum + Number(item.price || 0) * Number(item.quantity || 0),
+      sum + lineAmount(item),
     0
   )
 
@@ -181,7 +184,7 @@ function Checkout() {
       return
     }
 
-    const items = cartItems.map((item) => ({
+    const items = priced.map((item) => ({
       productId: String(item.id || ''),
       quantityKg: Number(item.quantity),
       expectedPricePerKg: Number(item.price),
@@ -427,14 +430,14 @@ function Checkout() {
                   {quoteError ? <p role="alert">{quoteError} <Link to="/cart" className="underline">Review cart</Link></p> :
                     !rows ? <p role="status">Checking farm limits…</p> :
                     checks.map(({item,row,issue})=><div key={item.id} className={"rounded-xl border p-4 text-sm wrap-anywhere "+(issue?"border-amber-200 bg-amber-50":"border-green-900/10 bg-green-50")}>
-                      <strong>{item.name} · {item.quantity} kg</strong>
+                      <strong>{item.name} · {item.quantity} kg {item.rate && "· "+item.rate.tier}</strong>
                       {row && <p>{row?.payment==='online'?'Online only':row?.payment==='cod'?'COD only':'COD or online'}
                         {row?.rangeKm && ' · '+row.rangeKm+' km limit'}
                         {row?.distanceKm!=null && ' · ~'+row.distanceKm+' km away · '+row.minimumKg+' kg minimum'}</p>}
                       {issue && <p className="mt-2 text-amber-900">{issue}</p>}
                       {row && !row.issue && item.quantity<row.minimumKg && row.stock>=row.minimumKg &&
                         <button type="button" className="km-button km-outline mt-3" disabled={loading}
-                          onClick={()=>increase(item,row.minimumKg)}>Set {row.minimumKg} kg · ₹{formatPrice(row.minimumKg*item.price)}</button>}
+                          onClick={()=>increase(item,row.minimumKg)}>Set {row.minimumKg} kg and recalculate</button>}
                     </div>)}
                   <Link to="/about" className="text-sm font-semibold text-green-800 underline">Delivery, return & payment terms</Link>
                 </section>
@@ -495,7 +498,7 @@ function Checkout() {
                 </div>
               </div>
 
-              <OrderReview items={cartItems} total={total} checkout>
+              <OrderReview items={priced} total={total} checkout>
                   {method && <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
                     <span className="text-slate-600">Payment</span><strong>{method==='cod'?'Cash on delivery':method==='razorpay-test'?'Razorpay · Test':method==='upi-lab'?'UPI Lab · Demo':'Simulator'}</strong>
                   </div>}

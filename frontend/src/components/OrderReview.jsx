@@ -1,3 +1,4 @@
+import { lineAmount } from '../services/trade'
 import { Link } from 'react-router-dom'
 import { currency } from '../services/purchases'
 import { CropImage } from './CropCard'
@@ -39,9 +40,9 @@ export function OrderReview({ items, total, checkout, children }) {
           <div className="min-w-0 flex-1 basis-20">
             <strong>{item.name}</strong>
             {item.farmer && <p className="text-xs text-slate-600">{item.farmer}</p>}
-            <p className="text-sm text-slate-600">{item.quantity} kg × {currency.format(item.price)}</p>
+            <p className="text-sm text-slate-600">{item.quantity} kg × {item.rate?"₹"+item.price:currency.format(item.price)}</p>
           </div>
-          <span className="font-semibold">{currency.format(item.price * item.quantity)}</span>
+          <span className="font-semibold">{currency.format(lineAmount(item))}</span>
         </li>)}
       </ul>}
       <dl className="space-y-3 text-sm text-slate-600 tabular-nums [&_dd]:font-semibold">

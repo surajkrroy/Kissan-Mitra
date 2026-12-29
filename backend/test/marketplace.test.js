@@ -1025,4 +1025,33 @@ test('order and inventory lifecycle', {
     assert.equal(finalReport.disputed.orders,before.disputed.orders-1)
     assert.deepEqual(finalReport.eligible,before.eligible)
   })
+  await t.test('13A grouped tiers, server price, stale requests and stock rollback', async t => {
+    const old=app.locals.paymentSimulator
+    t.after(()=>{app.locals.paymentSimulator=old})
+    app.locals.paymentSimulator=true
+    const trade={unitKg:5,retail:150,wholesale:120,threshold:100,minimum:5,maximum:5000,variety:'Local',grade:'A'}
+    const listing={...product,name:'Trade rice',quantityKg:200,pricePerKg:30,trade}
+    await request('POST','products',farmer,{...listing,trade:{...trade,threshold:95}},422)
+    const ids=[]
+    for (let i=0;i<2;i++) ids.push((await request('POST','products',farmer,listing,201)).data._id)
+    const quote=async quantities=>(await request('POST','orders/quote',buyer,{ids,quantities})).data
+    assert.ok((await quote([50,49])).every(r=>r.trade.tier==='retail'))
+    assert.ok((await quote([50,50])).every(r=>r.trade.price===24 && r.payment==='online'))
+    const buy=(quantities,price,status,method='simulator')=>request('POST','orders',buyer,{
+      attemptId:randomUUID(),deliveryAddress:'Isolated destination',paymentMethod:method,
+      ...(method==='simulator'&&{scenario:'approve'}),
+      items:quantities.map((quantityKg,i)=>({productId:ids[i],quantityKg,expectedPricePerKg:price}))
+    },status)
+    await buy([4],30,409)
+    await buy([5.5],30,409)
+    await buy([50,51],24,409)
+    await buy([50,50],30,409)
+    await buy([100],24,409,'cod')
+    assert.ok((await quote([50,50])).every(r=>r.stock===200))
+    const order=(await buy([50,50],24,201)).data
+    assert.equal(order.totalAmount,2400)
+    assert.ok(order.items.every(i=>i.tier==='wholesale' && i.groupKg===100 && i.pricePerKg===24))
+    assert.equal((await buy([6],30,201)).data.totalAmount,180)
+  })
+
 })

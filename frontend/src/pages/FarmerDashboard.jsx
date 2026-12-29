@@ -1,3 +1,6 @@
+import TradeEditor from '../components/TradeEditor'
+import { floorFor, perKg, validateTrade } from '../services/trade'
+import { newRates } from '../services/trade'
 import { FarmerReview } from '../components/FarmerReview'
 import { DeliveryEditor } from '../components/Delivery'
 import AreaPicker from '../components/AreaPicker'
@@ -14,7 +17,7 @@ const initialForm = {
   name: '',
   description: '',
   category: 'Grains',
-  pricePerKg: '',
+  pricePerKg: '', trade:newRates('Grains'),
   quantityKg: '',
   location: '',
   farmArea: null,
@@ -88,6 +91,7 @@ function FarmWorkspace() {
     setForm((current) => ({
       ...current,
       [event.target.name]: event.target.value,
+      ...(event.target.name==='category' && current.trade && {trade:{...current.trade,threshold:floorFor(event.target.value)}}),
       ...(event.target.name === 'location' && { farmArea: null }),
     }))
   }
@@ -98,6 +102,7 @@ function FarmWorkspace() {
     setMessage('')
 
     setForm({
+      trade: product.trade,
       expectedUpdatedAt: product.updatedAt,
       name: product.name || '',
       description: product.description || '',
@@ -132,9 +137,11 @@ function FarmWorkspace() {
     setSaving(true)
 
     try {
+      const issue=form.trade && validateTrade(form.trade,form.category)
+      if(issue) throw new Error(issue)
       const payload = {
         ...form,
-        pricePerKg: Number(form.pricePerKg),
+        pricePerKg: form.trade ? perKg(form.trade.retail,form.trade.unitKg) : Number(form.pricePerKg),
         quantityKg: Number(form.quantityKg),
         harvestDate: form.harvestDate || (editingId ? null : undefined),
       }
@@ -292,6 +299,8 @@ function FarmWorkspace() {
             </select>
           </label>
 
+          {form.trade ? <TradeEditor form={form} setForm={setForm}/> : <>
+          <button type="button" className="km-button km-outline" onClick={()=>setForm({...form,trade:{...newRates(form.category),retail:Number(form.pricePerKg)}})}>Enable wholesale pricing</button>
           <label className="text-sm font-medium">
             Price per kg (₹) *
             <input
@@ -304,7 +313,7 @@ function FarmWorkspace() {
               onChange={handleChange}
               className="mt-1 w-full rounded-lg border border-slate-300 p-3"
             />
-          </label>
+          </label></>}
 
           <label className="text-sm font-medium">
             Available quantity (kg) *
@@ -385,7 +394,7 @@ function FarmWorkspace() {
           <CropImage key={preview.imageUrl} product={preview} className="my-4 aspect-video w-full rounded-xl object-cover" />
           <h3 className="mt-3 text-xl font-bold wrap-anywhere">{form.name || 'Crop name'}</h3>
           <p className="mt-1 text-sm text-slate-600 wrap-anywhere">{form.category} · {form.location || 'Farm location'}</p>
-          <p className="mt-4 text-xl font-bold text-green-700">₹{form.pricePerKg || '—'} / kg</p>
+          <p className="mt-4 text-xl font-bold text-green-700">₹{(form.trade ? perKg(form.trade.retail,form.trade.unitKg) : form.pricePerKg) || '—'} / kg</p>
           <p className="mt-2 text-sm">{form.quantityKg || '—'} kg available</p>
           {form.harvestDate && <p className="text-sm">Harvest · {form.harvestDate}</p>}
           <p className="mt-3 text-sm wrap-anywhere">{form.description}</p>

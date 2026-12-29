@@ -1,5 +1,6 @@
 const { createHash, createHmac, timingSafeEqual } = require('node:crypto')
 const mongoose = require('mongoose')
+const {tradeQuotes,enforceTrade}=require('../catalogue/trade.mjs')
 const Product = require('../catalogue/product.model')
 
 function enabled(env = process.env, db = mongoose.connection.name) {
@@ -48,12 +49,15 @@ async function prepare(Receipt, receiptId, fingerprint, quantities, prices, proo
     if (proof !== undefined) fail(409, 'Start Razorpay checkout first.')
     const rows = await Product.find({ _id: { $in: [...quantities.keys()] }, status: 'active' }).lean()
     if (rows.length !== quantities.size) fail(409, 'Product unavailable.')
+    const lines=tradeQuotes(rows,quantities)
     amount = 0
     for (const row of rows) {
       const id = String(row._id)
       const qty = quantities.get(id)
-      if (qty < 0.01 || row.quantityKg < qty || prices.get(id) !== row.pricePerKg) fail(409, 'Review price and stock before paying.')
-      amount += Math.round(row.pricePerKg * qty * 100)
+      const line=lines.get(id)
+      enforceTrade(line,"razorpay-test")
+      if (qty < 0.01 || row.quantityKg < qty || prices.get(id) !== (line?.price ?? row.pricePerKg)) fail(409, 'Review price and stock before paying.')
+      amount += line?.linePaise ?? Math.round(row.pricePerKg * qty * 100)
     }
     if (!Number.isSafeInteger(amount) || amount < 100) fail(422, 'Minimum test payment is ₹1.')
     // Only one caller can start the external request. Never repeat an ambiguous POST.

@@ -1,3 +1,4 @@
+import { priceCart, stepBy, lineAmount } from '../services/trade'
 import { useQuote } from '../services/useQuote'
 import { Destination } from '../components/Delivery'
 import { ReviewHeader, OrderReview } from "../components/OrderReview"
@@ -14,7 +15,8 @@ function Cart() {
   const key = cartKey(user)
   const [cartItems, setCartItems] = useState(() => readCart(key))
 
-  const {area,setArea,rows,error:quoteError} = useQuote(user?.role==='buyer' ? cartItems.map(item=>item.id) : [])
+  const priced = priceCart(cartItems)
+  const {area,setArea,rows,error:quoteError} = useQuote(user?.role==='buyer' ? cartItems.map(item=>item.id) : [],cartItems.map(i=>i.quantity))
   const [error,setError] = useState('')
   const limited = rows?.some(row=>row.rangeKm)
   const incompatible = rows?.some(row=>row.payment==='online') && rows.some(row=>row.payment==='cod')
@@ -61,8 +63,8 @@ function Cart() {
     saveCart(cartItems.filter((item) => String(item.id) !== String(id)))
   }
 
-  const total = cartItems.reduce(
-    (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0),
+  const total = priced.reduce(
+    (sum, item) => sum + lineAmount(item),
     0
   )
 
@@ -79,11 +81,11 @@ function Cart() {
           {limited && <div className="mt-4"><Destination area={area} setArea={setArea}/></div>}
           {(error || quoteError || incompatible) && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{error || quoteError || 'These farmers accept different payment methods. Order online-only and COD-only crops separately.'}</p>}
           <ul className="mt-4 divide-y divide-green-900/10 border-y border-green-900/10">
-            {cartItems.map(item => {
+            {priced.map(item => {
               const row = rows?.find(q=>q.id===item.id)
-              const minimum = row?.minimumKg || item.delivery?.minimumKg || 1
+              const minimum = Math.max(row?.minimumKg || item.delivery?.minimumKg || 1,item.rate?.minimumKg || 1)
               const mode = row?.payment || item.paymentMode
-              const stock = Number(row?.stock ?? item.stock ?? item.quantityKg ?? Infinity)
+              const stock = Math.min(item.rate?.maximumKg ?? Infinity,Number(row?.stock ?? item.stock ?? item.quantityKg ?? Infinity))
               return <li key={item.id} className="flex gap-3 py-5 wrap-anywhere sm:gap-5">
                 <CropImage product={item} className="size-14 shrink-0 rounded-xl object-cover sm:size-28" />
                 <div className="min-w-0 flex-1">
@@ -91,24 +93,26 @@ function Cart() {
                     <div className="min-w-0">
                       <Link className="text-lg font-bold hover:underline" to={'/product/' + encodeURIComponent(item.id)}>{item.name}</Link>
                       <p className="mt-1 text-sm text-slate-600">{[item.farmer, item.location].filter(Boolean).join(' · ')}</p>
-                      <p className="mt-1 text-sm font-medium text-green-700">{currency.format(item.price)} / kg</p>
+                      <p className="mt-1 text-sm font-medium text-green-700">{item.rate ? "₹"+item.price : currency.format(item.price)} / kg</p>
                     </div>
-                    <strong className="text-lg tabular-nums">{currency.format(item.price * item.quantity)}</strong>
+                    <strong className="text-lg tabular-nums">{currency.format(lineAmount(item))}</strong>
                   </div>
                   <div className="mt-2 space-y-1 text-sm">
+                    {item.rate && <p className="font-semibold capitalize text-green-800">{item.rate.tier} · {item.rate.groupKg} kg · {item.trade.variety} · {item.trade.grade}</p>}
+                    {item.rate?.issue && <p className="text-amber-900">{item.rate.issue}</p>}
                     {mode && <p className="text-slate-600">{mode==='cod'?'COD only':mode==='online'?'Online only':'COD or online'}</p>}
                     {row?.rangeKm && <p>Up to {row.rangeKm} km{row.distanceKm!=null && ' · About '+row.distanceKm+' km away'}</p>}
                     {row?.issue ? <p className="text-amber-900">{row.issue}</p> :
                       stock<minimum || stock<item.quantity ? <p className="text-amber-900">Only {stock} kg available · {minimum} kg minimum</p> :
-                      item.quantity<minimum ? <button className="km-button km-outline mt-2" onClick={()=>updateQuantity(item.id,minimum-item.quantity)}>Set minimum · {minimum} kg · {currency.format(minimum*item.price)}</button> :
+                      item.quantity<minimum ? <button className="km-button km-outline mt-2" onClick={()=>updateQuantity(item.id,minimum-item.quantity)}>Set minimum · {minimum} kg</button> :
                       minimum>1 && <p className="font-semibold text-green-800">Minimum {minimum} kg</p>}
                   </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center rounded-xl border border-green-900/20 text-sm font-semibold">
-                      <button aria-label={'Decrease ' + item.name} disabled={item.quantity <= 1} onClick={() => updateQuantity(item.id, -1)}
+                      <button aria-label={'Decrease ' + item.name} disabled={item.quantity + stepBy(item,-1) < 1} onClick={() => updateQuantity(item.id, stepBy(item,-1))}
                         className="size-11 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">−</button>
                       <span className="min-w-14 text-center tabular-nums">{item.quantity} kg</span>
-                      <button aria-label={'Increase ' + item.name} disabled={item.quantity + 1 > stock} onClick={() => updateQuantity(item.id, 1)}
+                      <button aria-label={'Increase ' + item.name} disabled={item.quantity + stepBy(item,1) > stock} onClick={() => updateQuantity(item.id, stepBy(item,1))}
                         className="size-11 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">+</button>
                     </div>
                     <button className="py-2 text-sm font-medium text-red-700 hover:underline" onClick={() => removeItem(item.id)}
@@ -120,7 +124,7 @@ function Cart() {
           </ul>
           <p className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-900">Prices and stock are checked again when you place your order.</p>
         </section>
-        <OrderReview items={cartItems} total={total}>
+        <OrderReview items={priced} total={total}>
           <Link to="/checkout" className="km-button mt-5 w-full">Proceed to Checkout →</Link>
           <Link to="/marketplace" className="km-button km-outline mt-3 w-full">Continue Shopping</Link>
         </OrderReview>
