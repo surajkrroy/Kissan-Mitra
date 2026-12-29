@@ -9,6 +9,7 @@ import Notifications from './pages/Notifications'
 import Profile from './pages/Profile'
 import Navbar from './components/Navbar'
 import SampleRequest from './pages/SampleRequest'
+import {PartnerPage} from './components/Partner'
 import BuyerHub from './pages/BuyerHub'
 import Home from './pages/Home'
 import Marketplace from './pages/Marketplace'
@@ -34,7 +35,8 @@ function NotFound() {
 const permissions = {
   '/notifications': ['buyer', 'farmer'],
   '/support': ['buyer','farmer'],
-  '/profile': ['buyer', 'farmer', 'admin'],
+  '/partner': ['partner'],
+  '/profile': ['buyer', 'farmer', 'admin','partner'],
   '/buyer/analytics': ['buyer'],
   '/buyer/dashboard': ['buyer'],
   '/request-sample': ['buyer'],
@@ -48,6 +50,7 @@ const permissions = {
 }
 
 function landing(role) {
+  if (role === 'partner') return '/partner'
   if (role === 'farmer') return '/farmer/dashboard'
   if (role === 'admin') return '/admin/dashboard'
   return '/marketplace'
@@ -80,7 +83,7 @@ function GuestOnly({ children }) {
 }
 
 function AccountScope({ user, children }) {
-  const inbox = useInbox(user?.role === 'admin' ? null : user?.id)
+  const inbox = useInbox(['buyer','farmer'].includes(user?.role) ? user.id : null)
   return <InboxContext.Provider value={inbox}>
     {children}
   </InboxContext.Provider>
@@ -186,6 +189,7 @@ function App() {
           <Route path="/about" element={<About />} />
           <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
           <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+          <Route path="/partner" element={<Protected path="/partner"><Navbar /><PartnerPage /></Protected>} />
           <Route path="/notifications" element={<Protected path="/notifications"><Navbar /><Notifications /></Protected>} />
           <Route path="/profile" element={<Protected path="/profile"><Navbar /><Profile /></Protected>} />
           <Route path="/orders" element={<Protected path="/orders"><Navbar /><Orders /></Protected>} />

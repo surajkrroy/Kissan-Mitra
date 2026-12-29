@@ -219,7 +219,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
         throw Object.assign(new Error("Checkout closed or details changed. Review My Orders."), { statusCode: 409 });
       }
       if (prior.orders.length) {
-        const existing = await Order.find({ _id: { $in: prior.orders }, buyer: req.user.id }).session(session);
+        const existing = await Order.find({ _id: { $in: prior.orders }, buyer: req.user.id }).select("-assignment").session(session);
         const byId = new Map(existing.map(order => [String(order._id), order]));
         if (existing.length !== prior.orders.length) throw Error("Incomplete checkout receipt");
         return prior.orders.map(id => byId.get(String(id)));
@@ -256,7 +256,7 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
 
         const farmerId = String(product.farmer);
         if (!groups.has(farmerId)) groups.set(farmerId, []);
-        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod, sample,pickup,routes), product: product._id, farmer: product.farmer, name: product.name, pricePerKg: unitPrice, quantityKg,
+        groups.get(farmerId).push({ ...enforce(product, center, quantityKg, paymentMethod, sample,pickup,routes), product: product._id, farmer: product.farmer, name: product.name, origin:product.location, pricePerKg: unitPrice, quantityKg,
           ...(line && {tier:line.tier,groupKg:line.groupKg,variety:product.trade.variety,grade:product.trade.grade}),
           lineTotal: (line?.linePaise ?? Math.round(unitPrice * quantityKg * 100)) / 100 });
       }
@@ -342,6 +342,13 @@ router.get("/mine", asyncHandler(async (req, res) => {
   const data = req.user.role === "farmer"
     ? orders.map(order => farmerView(order, req.user.id))
     : orders;
+  for(const order of data) {
+    if(req.user.role==='buyer') delete order.assignment;
+    else if(order.assignment) {
+      const {_id,name,state}=order.assignment;
+      order.assignment={_id,name,state};
+    }
+  }
   const ids = data.filter(o=>o.testPaymentId).map(o=>o._id);
   const holds = ids.length ? await User.aggregate([
     {$match:{"tickets.orderId":{$in:ids}}}, {$unwind:"$tickets"},
@@ -370,6 +377,13 @@ router.patch("/:id/status", allowRoles("buyer", "farmer"), asyncHandler(async (r
   // The original shipment and status commit together. Later corrections use a
   // revision so a stale tab cannot silently overwrite another dispatch update.
   let shipment;
+  if(order.assignment && nextStatus==='shipped') {
+    if(order.assignment.state!=='accepted'||order.status!=='packed'||req.body.shipment!==undefined)
+      return res.status(409).json({message:'Wait for acceptance and use the assigned partner.'});
+    if(!await User.exists({_id:order.assignment.driver,role:'partner',isActive:true,'partner._id':order.assignment.application,'partner.status':'approved'}))
+      return res.status(409).json({message:'Partner no longer available.'});
+    shipment={partner:order.assignment.name.slice(0,60),trackingId:'KM-'+order.assignment._id,updatedAt:new Date(),revision:1};
+  }
   if (order.pickup) {
     allowedTransitions.packed=buyer?['delivered']:[];
     if(req.body.shipment!==undefined) return res.status(409).json({message:'Pickup orders cannot be shipped.'});
@@ -418,6 +432,7 @@ router.patch("/:id/status", allowRoles("buyer", "farmer"), asyncHandler(async (r
       { returnDocument: "after", runValidators: true }
     );
     if (!updated) return res.status(409).json({ success: false, message: "Return unavailable. Check the latest order status." });
+    updated.assignment=undefined;
     return res.json({ success: true, data: updated });
   }
   if (!allowedTransitions[order.status]?.includes(nextStatus)) return res.status(409).json({ success: false, message: `Cannot change order from ${order.status} to ${nextStatus}` });
@@ -430,7 +445,8 @@ router.patch("/:id/status", allowRoles("buyer", "farmer"), asyncHandler(async (r
   try {
     committedOrder = await session.withTransaction(async () => {
       const updatedOrder = await Order.findOneAndUpdate(
-        { _id: order._id, status: originalStatus },
+        { _id: order._id, status: originalStatus, ...(originalStatus==='packed' &&
+          (order.assignment?{'assignment._id':order.assignment._id,'assignment.state':order.assignment.state}:{assignment:null})) },
         {
           $set: { status: nextStatus, ...(shipment && { shipment }), ...(refundId && { labRefund: "pending" }) },
           $push: {
@@ -484,6 +500,6 @@ router.patch("/:id/status", allowRoles("buyer", "farmer"), asyncHandler(async (r
     await require("./labRefund").check(refundId);
     committedOrder = await Order.findById(order._id);
   }
-  res.json({ success: true, message: "Order status updated", data: committedOrder });
+  res.json({ success: true, message: "Order status updated", data: committedOrder.toObject({ transform: (_doc, row) => { delete row.assignment; return row; } }) });
 }));
 module.exports = router;

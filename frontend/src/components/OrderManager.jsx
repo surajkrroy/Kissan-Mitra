@@ -1,3 +1,4 @@
+import {OfferJob} from './Partner'
 import { OrderHelp } from './Delivery'
 import { Shipment, ShipmentEditor } from './Shipment'
 import { useEffect, useState } from 'react'
@@ -151,7 +152,8 @@ export default function OrderManager({ onStockChange, onUpdate, samples = false,
               {order.pickup && order.status==='packed' && <p>Ready for pickup · awaiting buyer confirmation.</p>}
               <OrderHelp order={order}/>
               <Shipment key={order.shipment?.revision} shipment={order.shipment} />
-              {!readOnly && !order.pickup && ['packed','shipped'].includes(order.status) && <ShipmentEditor
+              {!readOnly && !order.pickup && order.status==='packed' && <OfferJob order={order} refresh={refresh} disabled={!!busy} dispatch={()=>update(order,'shipped')}/>}
+              {!readOnly && !order.pickup && !order.assignment && ['packed','shipped'].includes(order.status) && <ShipmentEditor
                 key={order.status + (order.shipment?.revision || 0)} order={order} busy={!!busy}
                 onSave={shipment => update(order, 'shipped', shipment)} />}
               {order.returnStatus && <p className="mt-3 break-words text-sm">Reason · {order.returnReason}. Refund and restocking are separate.</p>}

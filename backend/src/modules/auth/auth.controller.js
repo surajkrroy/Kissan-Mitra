@@ -72,13 +72,16 @@ exports.register = async (req, res, next) => {
     }
 
     // Public registration must not create admin accounts.
-    if (role !== undefined && !["farmer", "buyer"].includes(role)) {
+    if (role !== undefined && !["farmer", "buyer", "partner"].includes(role)) {
       return res.status(422).json({
         success: false,
-        message: "Role must be farmer or buyer",
+        message: "Choose buyer, farmer or delivery partner",
       });
     }
 
+    if (role==="partner" && (typeof phone!=="string" || !/^[6-9]\d{9}$/.test(phone.trim()) ||
+        typeof address!=="string" || !address.trim() || address.trim().length>300))
+      return res.status(422).json({message:"Enter a valid Indian mobile and service locality."});
     const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {
@@ -189,9 +192,17 @@ exports.getMe = async (req, res, next) => {
   }
 };
 
+function changesForPartner(body) {
+  return (body?.phone===undefined || (typeof body.phone==="string" && !!body.phone.trim())) &&
+    (body?.address===undefined || (typeof body.address==="string" && !!body.address.trim()))
+}
+
 exports.updateMe = async (req, res, next) => {
   if (!canEdit(req)) {
     return res.status(403).json({ message: "Profile editing is disabled on this server." });
+  }
+  if (req.user.role==="partner" && (!changesForPartner(req.body))) {
+    return res.status(422).json({message:'Partners need a mobile number and locality.'});
   }
   const fields = Object.keys(req.body || {});
   if (!fields.length || fields.some(key => !["name", "phone", "address"].includes(key) ||
@@ -210,10 +221,11 @@ exports.updateMe = async (req, res, next) => {
   }
   try {
     const user = await User.findOneAndUpdate(
-      { _id: req.user.id, isActive: true },
+      { _id: req.user.id, isActive: true, ...(req.user.role==="partner" && {"partner.status":{$nin:["pending","approved"]}}) },
       { $set: changes, ...(req.user.role === "farmer" && { $unset: { verification: 1 } }) },
       { runValidators: true, returnDocument: "after" }
     );
+    if (!user && req.user.role==="partner") return res.status(409).json({message:"Identity details are locked during review and after approval."});
     if (!user) return res.status(404).json({ message: "Active account not found." });
     return res.set("Cache-Control", "private, no-store").json({ success: true, user: publicUser(req, user) });
   } catch (error) {

@@ -8,7 +8,7 @@ const workload = wrap(async (req,res) => {
   const [counts] = await User.aggregate([{$facet:{
     open:[{$unwind:'$tickets'},{$match:{'tickets.closed':false}},
       {$group:{_id:'$tickets.kind',count:{$sum:1}}}],
-    pending:[{$match:{role:'farmer',isActive:true,'verification.status':'pending'}},{$count:'count'}]
+    pending:[{$match:{isActive:true,$or:[{role:'farmer','verification.status':'pending'},{role:'partner','partner.status':'pending'}]}},{$count:'count'}]
   }}])
   const count = kind => counts.open.find(row=>row._id===kind)?.count || 0
   res.json({data:{complaints:count('Complaint')+count('Report'),help:count('Help'),
@@ -73,7 +73,7 @@ const activity = wrap(async (req,res) => {
       {$map:{input:{$filter:{input:{$ifNull:['$tickets',[]]},as:'t',cond:{$eq:['$$t.closed',true]}}},
         as:'t',in:{ref:'$$t._id',at:'$$t.answeredAt',actor:'$$t.agent',action:{$concat:['$$t.kind',' closed']}}}},
       {$map:{input:{$ifNull:['$reviewHistory',[]]},as:'r',in:{
-        ref:'$$r.request',at:'$$r.at',actor:'$$r.actor',action:{$concat:['Farmer ','$$r.decision']}}}},
+        ref:'$$r.request',at:'$$r.at',actor:'$$r.actor',action:{$concat:[{$cond:[{$eq:['$role','partner']},'Partner ','Farmer ']},'$$r.decision']}}}},
       {$cond:[{$and:[{$eq:[{$size:{$ifNull:['$reviewHistory',[]]}},0]},{$eq:[{$type:'$verification.reviewedAt'},'date']}]},
         [{ref:'$verification._id',at:'$verification.reviewedAt',actor:'$verification.reviewedBy',action:{$concat:['Farmer ','$verification.status']}}],[]]}
     ]}}},

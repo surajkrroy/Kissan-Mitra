@@ -29,7 +29,7 @@ const userSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ["farmer", "buyer", "admin"],
+      enum: ["farmer", "buyer", "admin", "partner"],
       required: true,
       default: "buyer",
     },
@@ -48,6 +48,13 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    partner: {
+      type:new mongoose.Schema({
+        vehicle:String, plate:String, payloadKg:Number, status:{type:String,enum:['pending','approved','rejected']},
+        submittedAt:Date, phoneVerifiedAt:Date, reviewedAt:Date, reviewedBy:mongoose.Schema.Types.ObjectId,
+        reason:String, code:String
+      }), select:false, default:undefined
+    },
     reviewHistory: {
       type: [new mongoose.Schema({
         request: mongoose.Schema.Types.ObjectId, actor: mongoose.Schema.Types.ObjectId,

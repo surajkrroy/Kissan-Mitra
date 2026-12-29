@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { adminPath, currentSection } from '../services/adminSections'
 import Icon from '../components/Icon'
+import {PartnerQueue} from '../components/Partner'
 import { ReviewQueue } from '../components/FarmerReview'
 import { SessionContext } from '../services/apiClient'
 import { useContext, useEffect, useState } from 'react'
@@ -45,7 +46,7 @@ function Data({path,children}) {
   return children(result.data)
 }
 
-function Overview({enabled}){
+function Overview(){
   return <>
     <Data path="overview">{counts=><dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {metrics.map(([key,label])=><div className="km-panel" key={key}>
@@ -55,10 +56,10 @@ function Overview({enabled}){
     </dl>}</Data>
     <h2 className="mb-3 mt-7 text-xl font-bold">Work queue</h2>
     <Data path="workload">{counts=><div className="km-panel divide-y divide-green-900/10 py-1 sm:py-2">
-      {[['complaints','Notifications','Open complaints & reports'],['support','Profile','Help requests'],['verification','Leaf','Pending farmer reviews']].map(([key,icon,label])=>
+      {[['complaints','Notifications','Open complaints & reports'],['support','Profile','Help requests'],['verification','Leaf','Pending verification reviews']].map(([key,icon,label])=>
         <Link key={key} to={adminPath(key)} className="flex items-center gap-3 py-5 font-semibold hover:text-green-600">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-700"><Icon name={icon}/></span>
-          {label}<span className="ml-auto">{key==='verification'&&!enabled?'Disabled':counts[key]}</span> →
+          {label}<span className="ml-auto">{counts[key]}</span> →
         </Link>)}
     </div>}</Data>
   </>
@@ -115,7 +116,7 @@ function Payments(){
 
 function Activity(){
   return <div className="km-panel">
-    <p className="text-sm text-slate-600">Recorded support replies and farmer verification decisions · India time</p>
+    <p className="text-sm text-slate-600">Recorded support replies and verification decisions · India time</p>
     <Results path="/admin/activity?view=recent">{rows=>rows.map(row=>
       <article key={row.at+row.ref+row.action} className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 py-4">
         <div><h2 className="font-semibold">{row.action}</h2>
@@ -139,6 +140,7 @@ export default function AdminDashboard(){
         {section==='overview' && <Overview enabled={user.farmerVerification}/>}
         {section==='complaints' && <Requests help={false}/>}
         {section==='support' && <Requests help/>}
+        {section==='verification' && <PartnerQueue/>}
         {section==='verification' && (user.farmerVerification?<ReviewQueue onUpdate={()=>setRevision(n=>n+1)}/>:<p className="km-panel">Farmer verification is disabled in this environment.</p>)}
         {section==='payments' && <Payments/>}
         {section==='activity' && <Activity/>}

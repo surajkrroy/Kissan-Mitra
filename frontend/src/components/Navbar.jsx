@@ -12,11 +12,13 @@ export default function Navbar() {
   const [expanded,setExpanded] = useState(false)
   const toggle = useRef(null)
   const navigate = useNavigate()
+  const partner=user?.role==='partner'
   const farm = '/farmer/dashboard'
   const links = [['/', 'Home'], ['/marketplace', 'Marketplace'], ['/mandi-prices', 'Mandi Prices']]
   if (!user || user.role === 'buyer') links.push(['/cart', 'Cart'])
   if (user?.role === 'buyer') links.push(['/orders', 'Order history', 'Orders'], ['/favorites', 'Favorites'])
   const admin = user?.role === 'admin'
+  if(partner) links.unshift(['/partner','Delivery jobs','Orders'])
   if (admin) links.splice(0, links.length, ...sections.map(([key,label,icon])=>[adminPath(key),label,icon]))
   if (user?.role === 'farmer') links.unshift([farm,'Dashboard'])
   if (user?.role === 'farmer') links.splice(1, 0,
@@ -24,9 +26,9 @@ export default function Navbar() {
     [farm + '?view=add', 'Add crop', 'Leaf'],
     [farm + '?view=orders', 'Orders'])
   if (user && ['farmer', 'buyer'].includes(user.role)) links.push(['/samples', 'Samples', 'Leaf'])
-  if (user && user.role !== 'admin') links.push(['/support','Help & complaints','About'])
+  if (user && !partner && user.role !== 'admin') links.push(['/support','Help & complaints','About'])
   if (!admin) links.push(['/about', 'About'])
-  const primary = user?.role === 'farmer' ? [farm,farm+'?view=listings',farm+'?view=orders'] : ['/marketplace','/cart','/orders']
+  const primary = partner?['/partner','/marketplace']:user?.role === 'farmer' ? [farm,farm+'?view=listings',farm+'?view=orders'] : ['/marketplace','/cart','/orders']
   const compact = user && user.role !== 'admin'
   const secondary = path => admin ? 'whitespace-normal leading-5 [&_svg]:shrink-0' : compact && !primary.includes(path) ? 'km-secondary' : ''
   return <header onKeyDown={e=>{if(e.key==='Escape' && expanded){setExpanded(false);toggle.current?.focus()}}} className="sticky top-0 z-50 border-b border-green-900/10 bg-white">
@@ -59,7 +61,7 @@ export default function Navbar() {
       </nav>
       <div className="flex items-center gap-1 text-sm sm:gap-3">
         {user ? <>
-          {user.role !== 'admin' && <Link to="/notifications" aria-label={'Notifications, ' + unread + ' unread'}
+          {!partner && user.role !== 'admin' && <Link to="/notifications" aria-label={'Notifications, ' + unread + ' unread'}
             className="relative grid size-9 place-items-center rounded-full text-green-800 hover:bg-green-50">
             <Icon name="Notifications" />
             {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{unread}</span>}

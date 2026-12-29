@@ -16,13 +16,17 @@ const orderItemSchema = new mongoose.Schema({
     }, { _id: false }),
     default: undefined,
   },
-  pickupLocation:String, minutes:Number, capacityKg:Number, trips:Number,
+  origin:String, pickupLocation:String, minutes:Number, capacityKg:Number, trips:Number,
   distanceKm:Number, rangeKm:Number, minimumKg:Number,
   lineTotal: { type: Number, required: true, min: 0 },
 }, { _id: false });
 const orderSchema = new mongoose.Schema({
   buyer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   items: { type: [orderItemSchema], validate: v => v.length > 0 },
+  assignment:{type:new mongoose.Schema({
+    driver:mongoose.Schema.Types.ObjectId, application:mongoose.Schema.Types.ObjectId,
+    name:String, state:{type:String,enum:['offered','accepted']}, offeredAt:Date, acceptedAt:Date
+  }),default:undefined},
   pickup:Boolean,
   totalAmount: { type: Number, required: true, min: 0 },
   sample: { type: Boolean, immutable: true },

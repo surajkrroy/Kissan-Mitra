@@ -1143,4 +1143,87 @@ test('order and inventory lifecycle', {
     await change(buyer,'delivered')
     await change(buyer,'delivered',409)
   })
+
+  await t.test('13C partner identity, review, scoped offers and dispatch',async t=>{
+    const agent=await register('review64','buyer')
+    const Users=mongoose.model('User')
+    await Users.updateOne({email:'review64@example.test'},{role:'admin'})
+    const phone='9000000000'
+    const registerDriver=async name=>(await request('POST','auth/register',null,{
+      name,email:name+'@example.test',password:randomUUID(),role:'partner',address:'Ranchi',phone,
+      partner:{status:'approved'}
+    },201)).token
+    const token=await registerDriver('driver64')
+    const other=await registerDriver('second64')
+    const path='auth/partner/'
+    const get=(url,role=token,status=200)=>request('GET',path+url,role,undefined,status)
+    const post=(url,role,body,status)=>request('POST',path+url,role,body,status)
+    const patch=(url,role,body,status)=>request('PATCH',path+url,role,body,status)
+    assert.equal((await get('me')).status,'new')
+    await get('queue',token,403)
+    await get('jobs',token,403)
+    await request('GET','orders/mine',token,undefined,403)
+    await request('POST','products',token,product,403)
+    const vehicle={plate:'JH01AA1000',vehicle:'Truck',payloadKg:200}
+    await post('apply',token,{...vehicle,contact:randomUUID()},403)
+    const env={KM_SMS_PROVIDER:'twilio',TWILIO_ACCOUNT_SID:'AC'+'a'.repeat(32),TWILIO_VERIFY_SERVICE_SID:'VA'+'a'.repeat(32),TWILIO_AUTH_TOKEN:'fixture'}
+    for(const [key,value] of Object.entries(env)){
+      const prev=process.env[key]
+      t.after(()=>{if(prev===undefined)delete process.env[key];else process.env[key]=prev})
+      process.env[key]=value
+    }
+    const original=global.fetch
+    t.after(()=>{global.fetch=original})
+    global.fetch=async (url,opts)=>String(url).startsWith('https://verify.twilio.com/')?
+      Response.json({to:'+91'+phone,sid:'VE'+'b'.repeat(32),status:opts.body.has('Code')?'approved':'pending'}):original(url,opts)
+    const {challenge}=await post('mobile/send',token,{phone,consent:true},201)
+    const check={challenge,code:'123456'}
+    await post('mobile/check',other,check,422)
+    const {contact}=await post('mobile/check',token,check,200)
+    await post('apply',other,{...vehicle,contact},403)
+    await post('apply',token,{...vehicle,contact},201)
+    const pending=(await get('queue',agent)).data[0]
+    assert.equal(pending.plate,vehicle.plate)
+    const review='queue/'+pending.id
+    const approve={decision:'approved',checked:true}
+    await patch(review,farmer,approve,403)
+    await patch(review,agent,{decision:'approved'},422)
+    await patch(review,agent,approve,200)
+    await patch(review,agent,approve,409)
+    const {code}=await get('me')
+    assert.match(code,/^[a-f0-9]{20}$/)
+    const crop=(await request('POST','products',farmer,{...product,quantityKg:50},201)).data
+    const address='Private test destination'
+    const checkout={deliveryAddress:address,attemptId:randomUUID(),
+      items:[{productId:crop._id,quantityKg:20,expectedPricePerKg:20}]}
+    const order=(await request('POST','orders',buyer,checkout,201)).data
+    const change=(status,expected=200)=>request('PATCH','orders/'+order._id+'/status',farmer,{status},expected)
+    const offer='offer/'+order._id
+    await post(offer,farmer,{code},409)
+    await change('accepted')
+    await change('packed')
+    await post(offer,buyer,{code},403)
+    await post(offer,farmer,{code},201)
+    await post(offer,farmer,{code},409)
+    await change('shipped',409)
+    const first=(await get('jobs')).data[0]
+    await patch('jobs/'+first.id,token,{action:'decline'},200)
+    await post(offer,farmer,{code},201)
+    await patch('jobs/'+first.id,token,{action:'accept'},409)
+    assert.equal((await request('POST','orders',buyer,checkout,201)).data.assignment,undefined)
+    const job=(await get('jobs')).data[0]
+    assert.equal(job.destination,undefined)
+    assert.equal(job.items[0].origin,product.location)
+    await patch('jobs/'+job.id,other,{action:'accept'},403)
+    await patch('jobs/'+job.id,token,{action:'accept'},200)
+    await patch('jobs/'+job.id,token,{action:'accept'},409)
+    assert.equal((await get('jobs')).data[0].destination,address)
+    const shipped=(await change('shipped')).data
+    assert.equal(shipped.shipment.partner,'driver64')
+    assert.equal(shipped.assignment,undefined)
+    await patch('jobs/'+job.id,farmer,{action:'withdraw'},409)
+    await request('PATCH','orders/'+order._id+'/status',token,{status:'delivered'},403)
+    await change('delivered')
+    assert.deepEqual((await get('jobs')).data,[])
+  })
 })

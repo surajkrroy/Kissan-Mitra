@@ -41,7 +41,7 @@ function prune(now) {
 
 function verifiedContact(contact, address) {
   const row = contacts.get(contact)
-  return !!row && row.expires > Date.now() && address.endsWith(', Mobile: ' + row.phone)
+  return !!row && !row.owner && row.expires > Date.now() && address.endsWith(', Mobile: ' + row.phone)
 }
 
 const router = express.Router()
@@ -74,7 +74,7 @@ router.post('/send', rateLimit({ windowMs: 15 * minute, limit: 6, message: { mes
     }
     for (const [key, row] of challenges) if (row.phone === phone) challenges.delete(key)
     const challenge = randomUUID()
-    challenges.set(challenge, { phone, sid: result.sid, expires: now + 5 * minute, attempts: 0 })
+    challenges.set(challenge, { owner:req.user?.id, phone, sid: result.sid, expires: now + 5 * minute, attempts: 0 })
     res.status(201).json({ challenge })
   })
 
@@ -84,7 +84,7 @@ router.post('/check', rateLimit({ windowMs: 15 * minute, limit: 25, message: { m
     const { challenge, code } = req.body || {}
     const row = challenges.get(challenge)
     const invalid = () => res.status(422).json({ message: 'Incorrect or expired OTP. Retry or request a new code.' })
-    if (!row || row.attempts >= 5 || typeof code !== 'string' || !/^\d{4,10}$/.test(code)) return invalid()
+    if (!row || row.owner!==req.user?.id || row.attempts >= 5 || typeof code !== 'string' || !/^\d{4,10}$/.test(code)) return invalid()
     if (row.busy) return res.status(409).json({ message: 'Verification in progress.' })
     row.busy = true
     row.attempts++
@@ -95,8 +95,15 @@ router.post('/check', rateLimit({ windowMs: 15 * minute, limit: 25, message: { m
         result.status !== 'approved' || result.to !== '+91' + row.phone || result.sid !== row.sid) return invalid()
     challenges.delete(challenge)
     const contact = randomUUID()
-    contacts.set(contact, { phone: row.phone, expires: Date.now() + 30 * minute })
+    contacts.set(contact, { owner:row.owner,verifiedAt:Date.now(),phone: row.phone, expires: Date.now() + 30 * minute })
     res.json({ contact, validSeconds: 1800 })
   })
 
-module.exports = { router, configured, verifiedContact }
+function consumePartnerContact(contact,id,phone) {
+  const grant=contacts.get(contact)
+  if(!grant || !id || grant.owner!==id || grant.phone!==phone || grant.expires<=Date.now())return null
+  contacts.delete(contact)
+  return new Date(grant.verifiedAt)
+}
+
+module.exports = { router, configured, verifiedContact, consumePartnerContact }
