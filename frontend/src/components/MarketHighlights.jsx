@@ -25,7 +25,7 @@ export function TopProducts({ products }) {
     onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
     onFocus={e => { if (e.target.matches(':focus-visible')) setPaused(true) }}>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-xl font-bold"><Icon name="Leaf" />Top products <span className="text-xs font-normal text-slate-600">By available stock</span></h2>
+      <h2 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight"><Icon name="Leaf" />Top products <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium tracking-normal text-green-800">By available stock</span></h2>
       <div className="flex items-center gap-2">
         {count > 1 && <>
           <button className="km-control" aria-label="Previous slide" onClick={() => move(-1)}>←</button>
@@ -56,9 +56,9 @@ export function MandiBoard() {
   const rows = report?.rows || []
   const first = rows.filter((r, i) => rows.findIndex(x => x.commodity === r.commodity) === i)
   const preview = [...first, ...rows.filter(r => !first.includes(r))].slice(0, 5)
-  return <section className="relative min-w-0 rounded-2xl bg-[#e3f4eb] p-4 sm:px-5">
+  return <section className="relative min-w-0 rounded-3xl border border-green-900/10 bg-[#e3f4eb] p-4 sm:px-5">
     <div className="flex flex-wrap items-center gap-3 pr-20">
-      <h2 className="flex items-center gap-2 text-lg font-bold text-green-950"><Icon name="Mandi Prices" />Mandi prices</h2>
+      <h2 className="flex items-center gap-2 text-2xl font-bold text-green-950"><Icon name="Mandi Prices" />Mandi prices</h2>
       <span className="rounded-lg bg-green-50 px-3 py-1 text-sm font-semibold text-green-800">मंडी भाव</span>
     </div>
     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

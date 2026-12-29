@@ -27,6 +27,14 @@ export default function Marketplace() {
   const category = categories.includes(params.get('category')) ? params.get('category') : ''
   const get = key => params.get(key) || ''
   const activeFilters = fields.filter(([key]) => get(key)).length + Number(!!area) + Number(!!get('sort'))
+  const applied = fields.filter(([key]) => get(key)).map(([key,label]) => [key,label+' · '+get(key)])
+  if (area) applied.unshift(['radius', 'Within '+area.radiusKm+' km'])
+  function removeFilter(key) {
+    if (key !== 'radius') return change(key,'')
+    setNearby(null,10)
+    setReset(value=>value+1)
+    setRadius(10)
+  }
   const query = new URLSearchParams({ page, sort: get('sort'), q: get('q').trim(), location: get('location').trim(), category })
   for (const [key] of fields) if (get(key)) query.set(key, get(key))
   const filters = query.toString()
@@ -74,31 +82,31 @@ export default function Marketplace() {
     setRadius(10)
     setParams(list ? { view: 'list' } : {}, { replace: true })
   }
-  return <main className="min-h-screen bg-[#f5f9f7] text-green-950">
+  return <main className="min-h-screen bg-[#f7f9f6] text-green-950">
     <div className="km-container py-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">Fresh produce marketplace</h1>
-        <Link to="/mandi-prices" className="flex items-center gap-2 text-sm font-semibold text-green-700"><Icon name="Mandi Prices" />Compare mandi prices →</Link>
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Fresh produce marketplace</h1>
+        <Link to="/mandi-prices" className="km-button km-outline bg-white"><Icon name="Mandi Prices" />Compare mandi prices →</Link>
       </div>
-      <div className="mt-4 grid items-start gap-3 xl:gap-5 xl:grid-cols-[minmax(0,1fr)_245px] xl:grid-rows-[max-content_1fr]">
+      <div className="mt-6 grid grid-cols-1 items-start gap-3 xl:gap-5 xl:grid-cols-[minmax(0,1fr)_245px] xl:grid-rows-[max-content_1fr]">
         <div className="min-w-0">
           <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
             {[['q','Search crops','Search rice, wheat, tomato…'],['location','Farm location','Village or city']].map(([key,label,placeholder]) =>
-              <label key={key} className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
+              <label key={key} className="flex min-w-0 items-center gap-2 rounded-xl border border-green-950/15 bg-white px-4 py-3.5 shadow-xs focus-within:border-green-600">
                 <Icon name={key === 'q' ? 'Search' : 'Location'} />
                 <input type="search" aria-label={label} placeholder={placeholder} value={get(key)} maxLength={key === 'q' ? 100 : 80}
-                  onChange={event => change(key, event.target.value)} className="min-w-0 flex-1 text-sm" />
+                  onChange={event => change(key, event.target.value)} className="min-w-0 flex-1 text-base sm:text-sm" />
               </label>)}
           </div>
           <div className="mt-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
             {['', ...categories].map(name => <button key={name} aria-pressed={category === name}
               onClick={() => change('category', name)}
-              className="flex shrink-0 items-center gap-2 rounded-full border border-green-900/10 bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-green-900/10 bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">
               {name ? <img className="size-6 rounded-full object-cover" src={'/crops/' + name.toLowerCase() + '.webp'} alt="" /> : <Icon name="Leaf" />}
               {name || 'All crops'}</button>)}
           </div>
         </div>
-        <aside className="rounded-2xl border border-green-900/10 bg-white px-4 py-1 xl:py-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+        <aside className="rounded-2xl border border-green-900/10 bg-white px-4 py-1 shadow-xs xl:py-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <div className="flex items-center justify-between gap-2">
             <h2 className="hidden font-bold xl:block">Filters</h2>
             <button className="flex min-h-11 items-center gap-2 text-sm font-semibold xl:hidden"
@@ -137,14 +145,24 @@ export default function Marketplace() {
           </div>
         </aside>
         <section className="min-w-0">
-          <div className="mb-4 flex items-center justify-between gap-2">
+          {applied.length > 0 && <div role="group" aria-label="Applied filters" className="mb-3 flex flex-wrap gap-2">
+            {applied.map(([key,label])=><button key={key} onClick={()=>removeFilter(key)} aria-label={'Remove '+label}
+              className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-green-800/15 bg-green-50 px-3 text-sm font-medium text-green-900 hover:bg-green-100">
+              <span className="truncate">{label}</span><span aria-hidden="true" className="text-lg">×</span>
+            </button>)}
+          </div>}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 aria-live="polite" className="text-sm font-semibold text-slate-600">{issue ? 'Check listings' : current ? current.pagination.total + (current.pagination.total === 1 ? ' listing' : ' listings') + (area ? ' within ' + area.radiusKm + ' km' : '') : 'Finding crops…'}</h2>
-            <div className="flex gap-1">{['Grid','List'].map(mode =>
+            <div className="flex gap-1 rounded-xl border border-green-900/10 bg-white p-1">{['Grid','List'].map(mode =>
               <button key={mode} aria-pressed={list === (mode === 'List')} onClick={() => change('view', mode === 'Grid' ? '' : 'list')}
-                className="rounded-lg bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">{mode}</button>)}</div>
+                className="min-h-10 rounded-lg bg-white px-3 py-2 text-sm font-semibold aria-pressed:bg-green-800 aria-pressed:text-white">{mode}</button>)}</div>
           </div>
           {issue ? <div role="alert" className="rounded-xl bg-white p-6">{issue} <button className="underline" onClick={() => { setError(''); setAttempt(n => n + 1) }}>Retry</button></div> :
-            current && (current.data.length ? <>
+            !current ? <div aria-hidden="true" className={'grid gap-4 ' + (list ? '' : 'sm:grid-cols-2 lg:grid-cols-3')}>
+              {[0,1,2].map(i=><div key={i} className="rounded-2xl border border-green-950/10 bg-white p-4 motion-safe:animate-pulse">
+                <div className="aspect-[2] rounded-xl bg-slate-100"/><div className="mt-4 h-4 w-2/3 rounded bg-slate-100"/><div className="mt-3 h-3 w-1/2 rounded bg-slate-100"/>
+              </div>)}
+            </div> : (current.data.length ? <>
               <div className={'grid gap-4 ' + (list ? '' : 'sm:grid-cols-2 lg:grid-cols-3')}>
                 {current.data.map(product => <CropCard key={product._id} product={product} list={list} />)}
               </div>

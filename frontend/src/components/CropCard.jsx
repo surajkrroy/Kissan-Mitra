@@ -33,30 +33,30 @@ export function SaveCrop({ product }) {
 
 export default function CropCard({ product, list = false }) {
   const location = useLocation()
-  return <article className="relative min-w-0">
+  return <article className="relative flex min-w-0 flex-col">
     <SaveCrop product={product} />
     <Link to={'/product/' + product._id} state={{ market: location.pathname === '/marketplace' ? location.search : '' }}
-    className={'group block min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-green-700 hover:shadow-md ' +
-      (list ? 'grid grid-cols-[30%_minmax(0,1fr)]' : '')}>
-    <div className={'relative overflow-hidden bg-green-50 ' + (list ? '' : 'aspect-[1.85]')}>
+    className={'group flex-1 min-w-0 overflow-hidden rounded-2xl border border-green-950/10 bg-white shadow-xs transition hover:border-green-600/50 hover:shadow-lg ' +
+      (list ? 'grid grid-cols-[30%_minmax(0,1fr)]' : 'flex flex-col')}>
+    <div className={'relative overflow-hidden bg-green-50 ' + (list ? '' : 'aspect-[1.65]')}>
       <CropImage product={product} className="size-full object-cover transition-transform motion-safe:group-hover:scale-105" />
       <span className="absolute top-3 left-3 max-w-[65%] truncate rounded-md bg-white/95 px-2 py-1 text-xs font-semibold text-green-900">{product.category}</span>
     </div>
-    <div className="min-w-0 p-3">
+    <div className="flex min-w-0 flex-1 flex-col p-4">
       <h3 className={'truncate text-lg font-bold ' + (list ? 'pr-10' : '')}>{product.name}</h3>
       <p className="mt-1 truncate text-sm text-slate-600">{product.location} · {product.farmer?.name || 'Farmer'}</p>
-      <p className="mt-2 text-xs font-medium text-green-800">
+      <p className="mt-2 mb-2 text-xs font-medium text-green-800">
         {product.paymentMode==='online'?'Online only':product.paymentMode==='cod'?'COD only':'COD or online'}
         {product.delivery && ' · '+product.delivery.rangeKm+' km limit · from '+product.delivery.minimumKg+' kg'}
       </p>
-      {Number.isFinite(product.distanceKm) && <p className="mt-2 flex items-center gap-1 text-sm font-semibold text-green-800">
+      {Number.isFinite(product.distanceKm) && <p className="mb-2 flex items-center gap-1 text-sm font-semibold text-green-800">
         <Icon name="Location" />{product.distanceKm === 0 ? 'Under 1 km' : 'About ' + product.distanceKm + ' km away'}
       </p>}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <span className="text-xl font-bold text-green-800">₹{product.pricePerKg}<span className="text-sm font-normal"> / kg</span></span>
         <span className="text-xs text-slate-600">{product.quantityKg} kg available</span>
       </div>
-      <div className="mt-3 flex justify-between rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-700">View details <span aria-hidden="true">→</span></div>
+      <div className="mt-3 flex min-h-11 items-center justify-between rounded-xl bg-green-50 px-3 py-2 text-sm font-semibold text-green-800 transition-colors group-hover:bg-green-800 group-hover:text-white">View details <span aria-hidden="true">→</span></div>
     </div>
     </Link>
   </article>
