@@ -68,3 +68,31 @@ test('mandi distinguishes no reports from upstream errors and mismatched filters
   body = { records: [], total: 0 }
   assert.deepEqual((await (await get('state=Bihar')).json()).rows, [])
 })
+
+const {compareMandi, matchesCrop} = require('../../frontend/src/services/mandi.mjs')
+const mandi = {state:'Maharashtra',district:'Pune',market:'Pune'}
+const product = {name:' tomato ', trade:{variety:'Local Red',grade:'A'}}
+const match = {...mandi,commodity:'Tomato',variety:'local   red',grade:'a',date:'2026-06-10',modal:2150}
+const data = {rows:[match], fetchedAt:Date.parse('2026-06-09T19:00:00Z')}
+
+test('comparable mandi uses only the newest matching arrival and the active tier per kg',()=>{
+  const rows=[{...match,date:'2026-06-08',modal:1700},match,{...match,grade:'B',modal:500}]
+  const retail=compareMandi(product,mandi,{...data,rows},23.001)
+  assert.equal(retail.perKg,21.5)
+  assert.equal(retail.difference,1.501)
+  assert.equal(compareMandi(product,mandi,data,20).difference,-1.5)
+  assert.equal(compareMandi(product,mandi,data,21.5).difference,0)
+  assert.equal(compareMandi(product,mandi,data,null),null)
+})
+
+test('no comparison across markets, grades, varieties or incomplete reports',()=>{
+  for (const key of ['state','district','market','variety','grade','commodity']) {
+    for (const value of [undefined,'different','N/A']) {
+      assert.equal(compareMandi(product,mandi,{...data,rows:[{...match,[key]:value}]},25),null)
+    }
+  }
+  assert.equal(matchesCrop({name:'Tomato'},match),false)
+  for(const change of [{next:true},{skipped:1},{stale:true},{rows:[]},
+    {rows:[match,{...match,modal:1000}]},{rows:[{...match,modal:0}]},{rows:[{...match,date:'2026-06-11'}]}])
+    assert.equal(compareMandi(product,mandi,{...data,...change},25),null)
+})

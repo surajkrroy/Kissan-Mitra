@@ -1083,6 +1083,24 @@ test('order and inventory lifecycle', {
     assert.ok((await quote(ids,[70,80])).every(q=>q.stock===250 && !q.trade.issue))
   })
 
+  await t.test('13B farmer can store and clear only market identifiers, never a reported rate', async()=>{
+    const mandi={market:'Ranchi APMC',district:'Ranchi',state:'Jharkhand'}
+    const trade={unitKg:1,retail:20,wholesale:18,minimum:5,maximum:500,threshold:100,variety:'Local',grade:'A',mandi}
+    const create=(mandi,code)=>request('POST','products',farmer,{...product,trade:{...trade,mandi}},code)
+    for(const bad of [true,[],{}, {...mandi,market:' '},{...mandi,modal:1000},{...mandi,state:'*'}])
+      await create(bad,422)
+    const row=(await create(mandi,201)).data
+    const url='products/'+row._id
+    assert.deepEqual((await request('GET',url,null)).data.trade.mandi,mandi)
+    await request('PATCH',url,buyer,{trade:{...trade,mandi:null}},403)
+    await request('PATCH',url,farmer,{quantityKg:200})
+    assert.deepEqual((await request('GET',url,null)).data.trade.mandi,mandi)
+    await request('PATCH',url,farmer,{trade:{...trade,mandi:null}})
+    const updated=(await request('GET',url,null)).data
+    assert.equal(updated.trade.mandi,null)
+    assert.equal(updated.pricePerKg,20)
+  })
+
   await t.test('13B sample policy, stock, price and service area',async()=>{
     const center={lat:23,lng:85}
     const listing={...product,quantityKg:20,delivery:{minimumKg:15,rangeKm:30,stepKg:5},farmArea:center}

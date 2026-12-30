@@ -1,3 +1,4 @@
+import { MandiComparison } from '../components/MandiComparison'
 import { quantityWindow, capacity } from '../../../backend/src/modules/catalogue/load.mjs'
 import { TransportChoice } from '../components/Transport'
 import { perKg, priceCart, stepBy, linePaise } from '../services/trade'
@@ -285,10 +286,11 @@ function ProductView({ id }) {
             {stock >= 1 && product.samples?.mode!=='off' && (product.samples?.mode==='free' || product.paymentMode !== 'online') && <Link className="km-button mt-3 w-full bg-green-50 text-green-900 hover:bg-green-100"
               to={'/request-sample?product=' + id}><Icon name="Leaf" />{product.samples?.mode==='free'?'Request free sample':'Request sample'}</Link>}
           </> : <p>Only buyers can place an order.</p>}
-          <Link className="mt-5 flex items-center gap-2 text-sm font-semibold text-green-700" to="/mandi-prices"><Icon name="Mandi Prices" />Check mandi prices →</Link>
+          <a className="mt-5 flex items-center gap-2 text-sm font-semibold text-green-700" href="#mandi-comparison"><Icon name="Mandi Prices" />Compare mandi prices ↓</a>
           </div>
         </aside>
       </div>
+      <MandiComparison product={product} price={valid ? selected.price : null} tier={rate?.tier}/>
       <CustomerReviews id={id} />
       {related.length > 0 && <section className="mt-8">
         <div className="mb-4 flex justify-between gap-2"><h2 className="text-xl font-bold">Related crops</h2>

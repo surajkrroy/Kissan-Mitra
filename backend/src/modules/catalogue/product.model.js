@@ -5,6 +5,11 @@ const productSchema = new mongoose.Schema({
   description: { type: String, trim: true, maxlength: 2000, default: "" },
   category: { type: String, required: true, trim: true, maxlength: 60 },
   trade: {type:new mongoose.Schema({
+    mandi: {type:new mongoose.Schema({
+      state:{type:String,required:true,trim:true,maxlength:80},
+      district:{type:String,required:true,trim:true,maxlength:80},
+      market:{type:String,required:true,trim:true,maxlength:80},
+    },{_id:false}),default:undefined},
     variety:{type:String,trim:true},grade:{type:String,trim:true},
     unitKg:Number,retail:Number,wholesale:Number,threshold:Number,minimum:Number,maximum:Number
   },{_id:false}),default:undefined},

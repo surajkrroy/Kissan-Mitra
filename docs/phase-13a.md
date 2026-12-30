@@ -87,3 +87,11 @@ The buyer-only GET and PUT /api/v1/auth/business use a separate revision and omi
 - The first and last selectable weights account for existing cart quantities, stock, transport, and applicable 5 kg wholesale steps. The per-batch delivery minimum stays separate from the grouped pricing minimum. A COD-only batch keeps its pricing group below wholesale weight.
 - Product details let the buyer choose farm pickup before adding a crop. Cart and checkout can propose a replacement quantity for one batch at a time. Every accepted change requests a new quote. An unavailable route, incompatible thresholds or an empty feasible range must not produce a correction. Order creation revalidates stock, rates, route and truck space.
 - The farmer sees estimated capacity and quantity ranges by road band. Distinct listings still use separate trips. These estimates use farmer-supplied data. They do not reserve vehicles or calculate delivery charges. Road tests use a local fixture. A configured routing service is still required on staging.
+
+## Phase 13B • mandi comparison
+
+Farmers using tiered pricing can choose a reference market while editing a crop. The optional trade.mandi stores only the state, district and market. Buyers may switch markets on the product page. A change affects the comparison for this visit only. No report changes the actual checkout price.
+
+Comparison requires a matching commodity name, variety, grade and market identity. Matching ignores case and whitespace. The latest matching arrival in a complete filtered response supplies the modal wholesale rate per quintal. Divide by 100 for the per-kg comparison against the selected tier. The product page shows the arrival date. A feed outage with cached fallback, missing identifiers, incomplete results, future dates or conflicting latest rates produces no price difference. Listings without variety and grade can still browse reports. The mandi board accepts report filters in the URL and offers both units.
+
+The current feed has no market coordinates. Farmers choose their nearest relevant mandi manually. Automatic distance ranking needs verified market coordinates. No farmer coordinates are sent to the report service. Negotiation, offer reservations and advance booking are separate increments.

@@ -1,3 +1,4 @@
+import { validMandiName } from '../../../backend/src/modules/catalogue/trade.mjs'
 import TradeEditor from '../components/TradeEditor'
 import { floorFor, perKg, validateTrade } from '../services/trade'
 import { newRates } from '../services/trade'
@@ -91,7 +92,8 @@ function FarmWorkspace() {
     setForm((current) => ({
       ...current,
       [event.target.name]: event.target.value,
-      ...(event.target.name==='category' && current.trade && {trade:{...current.trade,threshold:floorFor(event.target.value)}}),
+      ...(event.target.name==='category' && current.trade && {trade:{...current.trade,mandi:null,threshold:floorFor(event.target.value)}}),
+      ...(event.target.name==='name' && current.trade?.mandi && {trade:{...current.trade,mandi:null}}),
       ...(event.target.name === 'location' && { farmArea: null }),
     }))
   }
@@ -414,7 +416,7 @@ function FarmWorkspace() {
           <p className="mt-2 text-sm">{form.quantityKg || '—'} kg available</p>
           {form.harvestDate && <p className="text-sm">Harvest · {form.harvestDate}</p>}
           <p className="mt-3 text-sm wrap-anywhere">{form.description}</p>
-          <Link to="/mandi-prices" target="_blank" rel="noopener" className="mt-5 block text-sm font-semibold text-green-700">Compare mandi prices ↗</Link>
+          <Link to={validMandiName(form.name.trim()) ? '/mandi-prices?'+new URLSearchParams({commodity:form.name.trim(),...form.trade?.mandi}) : '/mandi-prices'} target="_blank" rel="noopener" className="mt-5 block text-sm font-semibold text-green-700">Compare mandi prices ↗</Link>
         </aside>
         </div>
         ) : view === 'listings' || view === 'edit' ? (

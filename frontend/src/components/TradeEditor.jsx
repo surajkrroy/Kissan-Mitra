@@ -1,3 +1,4 @@
+import { FarmerMandi } from './MandiComparison'
 import {floorFor,perKg} from '../services/trade'
 
 const input='mt-1 w-full min-w-0 rounded-xl border border-green-950/15 bg-white p-3 text-base'
@@ -17,6 +18,7 @@ export default function TradeEditor({form,setForm}) {
     <legend className="px-2 font-semibold">Retail &amp; wholesale</legend>
     {['variety','grade'].map(k=><label key={k} className="text-sm font-semibold capitalize">{k}
       <input required maxLength={60} className={input} value={t[k]} onChange={e=>update({[k]:e.target.value})}/></label>)}
+    <FarmerMandi key={form.name} name={form.name} trade={t} update={update}/>
     <label className="col-span-full text-sm font-semibold">Price unit for both rates
       <select className={input} value={t.unitKg} onChange={e=>update({unitKg:Number(e.target.value),retail:'',wholesale:''})}>
         <option value="1">1 kg</option><option value="5">5 kg</option><option value="100">1 quintal (100 kg)</option>

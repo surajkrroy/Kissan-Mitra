@@ -5,8 +5,18 @@ export function perKg(amount, unitKg) {
   return Math.round(amount * 100) / (100 * unitKg)
 }
 
+const mandiFields = ['state','district','market']
+export const validMandiName = value => typeof value === 'string' && value.trim().length > 0 &&
+  /^[\p{L}\p{M}\d .,'()&/-]{1,80}$/u.test(value)
+
 export function validateTrade(t,category) {
   if (!t || ![1,5,100].includes(t.unitKg)) return 'Select a price unit.'
+  if (t.mandi != null) {
+    // Only store a market identity. All rates come from the feed on read.
+    const market = typeof t.mandi.toObject === 'function' ? t.mandi.toObject() : t.mandi
+    if (Object.keys(market).some(key => !mandiFields.includes(key)) ||
+        !mandiFields.every(key => validMandiName(market[key]))) return 'Choose a valid mandi or clear the market.'
+  }
   for (const field of ['variety','grade']) {
     if (typeof t[field] !== 'string' || !t[field].trim() || t[field].length>60) return 'Enter variety and grade (up to 60 characters).'
   }

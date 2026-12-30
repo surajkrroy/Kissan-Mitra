@@ -1,7 +1,7 @@
 import MarketSetup from './components/MarketSetup'
 import { claimGuestCart } from './services/cart'
 
-import { useContext, useEffect, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { AreaContext, authApi, clearSession, SessionContext } from './services/apiClient'
 import { BrowserRouter, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom'
 import { InboxContext, useInbox } from './services/inbox'
@@ -13,7 +13,6 @@ import {PartnerPage} from './components/Partner'
 import BuyerHub from './pages/BuyerHub'
 import Home from './pages/Home'
 import Marketplace from './pages/Marketplace'
-import ProductDetails from './pages/ProductDetails'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import Orders from './pages/Orders'
@@ -21,12 +20,12 @@ import OrderTracking from './pages/OrderTracking'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import AdminDashboard from './pages/AdminDashboard'
-import FarmerDashboard from './pages/FarmerDashboard'
-
-import MandiPrices from "./pages/MandiPrices"
-
 import About from './pages/About'
 import Support from './pages/Support'
+
+const FarmerDashboard = lazy(() => import('./pages/FarmerDashboard'))
+const ProductDetails = lazy(() => import('./pages/ProductDetails'))
+const MandiPrices = lazy(() => import('./pages/MandiPrices'))
 
 function NotFound() {
   return <div className="min-h-screen bg-gray-50"><Navbar /><main className="mx-auto max-w-3xl px-6 py-20 text-center"><h1 className="text-3xl font-bold">Page not found</h1><Link className="mt-5 inline-block text-green-700 underline" to="/">Return home</Link></main></div>
@@ -180,6 +179,7 @@ function App() {
         {setup && !session.failed && (!session.user || session.user.role === 'buyer') && <MarketSetup dismiss={dismiss} />}
         <AccountScope key={session.user?.id || 'guest'} user={session.user}>
         <div className={session.user ? 'km-signed' : ''}>
+        <Suspense fallback={<p role="status" className="p-8 text-center">Loading page…</p>}>
         <Routes key={session.user?.id || 'guest'}>
           <Route path="/" element={<><Navbar /><Home /></>} />
           <Route path="/marketplace" element={<><Navbar /><Marketplace /></>} />
@@ -205,6 +205,7 @@ function App() {
           <Route path="/support" element={<Protected path="/support"><Navbar /><Support /></Protected>} />
           <Route path="/favorites" element={<Protected path="/favorites"><Navbar /><BuyerHub /></Protected>} />
         </Routes>
+        </Suspense>
         </div>
         </AccountScope>
         </AreaContext.Provider>
