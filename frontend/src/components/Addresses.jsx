@@ -42,7 +42,7 @@ function useAddresses(){
   return {user,canEditProfile,book,error,busy,reload,write,setError}
 }
 
-export function AddressBook(){
+export function AddressBook({ t }){
   const {user,canEditProfile,book,error,busy,reload,write,setError}=useAddresses()
   const [editing,edit]=useState(null)
   const [notice,notify]=useState('')
@@ -51,31 +51,31 @@ export function AddressBook(){
     e.preventDefault()
     const entry=Object.fromEntries(new FormData(e.currentTarget))
     if(await write(editing._id?'PUT':'POST',editing._id,entry)){
-      edit(null);notify('Address saved.')
+      edit(null);notify(t('Address saved.','पता सहेजा गया।'))
     }
   }
   async function remove(row){
-    if(!window.confirm('Remove '+row.label+' from saved addresses? Existing orders will stay unchanged.'))return
+    if(!window.confirm(t('Remove '+row.label+' from saved addresses? Existing orders will stay unchanged.',row.label+' को सहेजे गए पतों से हटाएँ? पुराने ऑर्डर नहीं बदलेंगे।')))return
     notify('')
-    if(await write('DELETE',row._id))notify('Address removed.')
+    if(await write('DELETE',row._id))notify(t('Address removed.','पता हटाया गया।'))
   }
   return <section className="km-panel mt-5 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-xl font-bold"><Icon name="Location"/>Saved addresses</h2>
-      {canEditProfile&&book&&!editing&&book.data.length<book.limit&&<button disabled={busy} className={button} onClick={()=>start({fullName:user.name,mobile:user.phone})}>+ Add address</button>}
+      <h2 className="flex items-center gap-2 text-xl font-bold"><Icon name="Location"/>{t('Saved addresses','सहेजे गए पते')}</h2>
+      {canEditProfile&&book&&!editing&&book.data.length<book.limit&&<button disabled={busy} className={button} onClick={()=>start({fullName:user.name,mobile:user.phone})}>{t('+ Add address','+ पता जोड़ें')}</button>}
     </div>
-    {error&&<p role="alert" className="text-red-800">{error} <button className={button} onClick={()=>{edit(null);reload()}}>Refresh</button></p>}
+    {error&&<p role="alert" className="text-red-800">{error} <button className={button} onClick={()=>{edit(null);reload()}}>{t('Refresh','फिर से देखें')}</button></p>}
     {notice&&<p role="status" className="text-green-800">{notice}</p>}
-    {!book&&!error&&<p>Loading addresses…</p>}
+    {!book&&!error&&<p>{t('Loading addresses…','पते लोड हो रहे हैं…')}</p>}
     {editing?<form onSubmit={save}>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        {fields.map(([name,title,max,autoComplete,pattern])=><label key={name} className="min-w-0 text-sm font-semibold">{title}
+        {fields.map(([name,title,max,autoComplete,pattern])=><label key={name} className="min-w-0 text-sm font-semibold">{t(title, { label:'पते का नाम', fullName:'प्राप्तकर्ता का नाम', mobile:'मोबाइल नंबर', pinCode:'पिन कोड', city:'शहर', address:'मकान, गली या गाँव' }[name])}
           <input required name={name} className={input} defaultValue={editing[name]||''} pattern={pattern}
-            inputMode={pattern?'numeric':'text'} maxLength={max} autoComplete={autoComplete} placeholder={name==='label'?'Home, shop or office':undefined}/>
+            inputMode={pattern?'numeric':'text'} maxLength={max} autoComplete={autoComplete} placeholder={name==='label'?t('Home, shop or office','घर, दुकान या कार्यालय'):undefined}/>
         </label>)}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <button className="km-button">{busy?'Saving…':'Save address'}</button>
-          <button type="button" className={button} onClick={()=>start(null)}>Cancel</button>
+          <button className="km-button">{busy?t('Saving…','सहेज रहे हैं…'):t('Save address','पता सहेजें')}</button>
+          <button type="button" className={button} onClick={()=>start(null)}>{t('Cancel','रद्द करें')}</button>
         </div>
       </fieldset>
     </form>:book?.data.length?<div className="divide-y divide-green-950/10">{book.data.map(row=>
@@ -85,9 +85,9 @@ export function AddressBook(){
           <p className="mt-1 text-sm">{row.fullName} · {row.mobile}</p>
           <p className="text-sm text-slate-600">{row.address}, {row.city} · {row.pinCode}</p>
         </div>
-        {canEditProfile&&<div><button className={button} disabled={busy} onClick={()=>start(row)}>Edit</button>
-          <button className={button+' text-red-800'} disabled={busy} onClick={()=>remove(row)}>Remove</button></div>}
-      </article>)}</div>:book&&<p className="text-sm text-slate-600">No saved addresses yet. You can still enter your address at checkout.</p>}
+        {canEditProfile&&<div><button className={button} disabled={busy} onClick={()=>start(row)}>{t('Edit','बदलें')}</button>
+          <button className={button+' text-red-800'} disabled={busy} onClick={()=>remove(row)}>{t('Remove','हटाएँ')}</button></div>}
+      </article>)}</div>:book&&<p className="text-sm text-slate-600">{t('No saved addresses yet. You can still enter your address at checkout.','कोई पता नहीं सहेजा गया। ऑर्डर करते समय भी पता भर सकते हैं।')}</p>}
   </section>
 }
 

@@ -1,4 +1,5 @@
 
+const buyerProfile = require("./buyerProfile");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const verification = require("../users/verification");
@@ -82,6 +83,10 @@ exports.register = async (req, res, next) => {
     if (role==="partner" && (typeof phone!=="string" || !/^[6-9]\d{9}$/.test(phone.trim()) ||
         typeof address!=="string" || !address.trim() || address.trim().length>300))
       return res.status(422).json({message:"Enter a valid Indian mobile and service locality."});
+    const business = buyerProfile.parse(req.body.business === undefined ? null : req.body.business);
+    if (business === undefined || (business && role && role !== "buyer")) {
+      return res.status(422).json({ message: buyerProfile.invalid });
+    }
     const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {
@@ -97,6 +102,7 @@ exports.register = async (req, res, next) => {
       name: name.trim(),
       email: normalizedEmail,
       password: hashedPassword,
+      ...(business && { business }),
       role: role || "buyer",
       phone: typeof phone === "string" ? phone.trim() : "",
       address: typeof address === "string" ? address.trim() : "",

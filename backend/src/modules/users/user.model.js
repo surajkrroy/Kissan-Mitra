@@ -48,6 +48,16 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    businessRevision: { type: Number, select: false, default: undefined },
+    business: {
+      type: new mongoose.Schema({
+        category: { type: String, required: true, enum: [
+          "wholesaler", "shop", "restaurant", "supermarket", "processor", "institution",
+        ] },
+        name: { type: String, required: true, trim: true, maxlength: 100 },
+      }, { _id: false }),
+      select: false, default: undefined,
+    },
     addressRevision: { type:Number, select:false, default:undefined },
     addresses: {
       type:[new mongoose.Schema({

@@ -74,3 +74,9 @@ Remaining work includes automated matching, partner fees and contributions befor
 Profile manages up to ten labelled addresses per buyer. Writes follow the existing profile editing flag and database grants. Address records are excluded from account responses and fetched from the buyer-only endpoint with no-store. Changes use a book revision check. Checkout copies only the selected contact and address fields and clears the previous area so distance-limited orders need a fresh destination. Pickup does not show the address selector. Changes do not rewrite earlier orders.
 
 Staging health includes a short revision when the host supplies a valid RENDER_GIT_COMMIT. Compare it against the intended deployment before reporting the release live.
+
+## Phase 11–12 • personal and business buying
+
+A buyer can stay with household buying or choose wholesaler, shop, restaurant, supermarket, processor or institution at registration or later in Profile. Selecting Household and saving removes the business details after confirmation. Orders, permissions and pricing rules are unchanged. No second account or buyer dashboard is created.
+
+The buyer-only GET and PUT /api/v1/auth/business use a separate revision and omit business details from the general account response. Updates follow the existing profile editing switch. Account language is a browser preference for login, registration, personal details, business profile and the address book. Shared site navigation, verification panels and API errors can still appear in English. Buyer mobile OTP and additional high-value checks remain separate work.

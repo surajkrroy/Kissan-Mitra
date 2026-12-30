@@ -1257,4 +1257,47 @@ test('order and inventory lifecycle', {
     assert.deepEqual((await send('DELETE',id,buyer,2,null,200)).data,[])
     await send('PUT',id,buyer,2,entry,409)
   })
+
+  await t.test('12 business profile is private, optional and independent of buyer permissions', async t => {
+    const initial = app.locals.profileEdits
+    t.after(() => { app.locals.profileEdits = initial })
+    const path = 'auth/business'
+    const get = token => request('GET', path, token)
+    const account = { name:'Shop Owner', email:'shop66@example.test', password:randomUUID(), role:'buyer' }
+    const business = { category:'shop', name:'  किसान स्टोर  ' }
+    const registerWith = (role, business, status) =>
+      request('POST','auth/register',null,{ ...account, role, business },status)
+    await registerWith('farmer',business,422)
+    await registerWith('partner',business,422)
+    await registerWith('buyer',{...business, category:'admin'},422)
+    const { user,token } = await registerWith('buyer',business,201)
+    assert.equal(user.role,'buyer')
+    assert.equal(user.business,undefined)
+    assert.equal((await get(token)).business.name,business.name.trim())
+    assert.deepEqual(await get(buyer),{business:null,revision:0})
+    await request('GET',path,null,undefined,401)
+    await request('GET',path,farmer,undefined,403)
+    const put = (business,revision,status=200) => request('PUT',path,token,{business,revision},status)
+    app.locals.profileEdits = false
+    if (process.env.KM_PROFILE_EDITS !== '1') await put(null,0,403)
+    app.locals.profileEdits = true
+    await request('PUT',path,farmer,{business,revision:0},403)
+    await request('PATCH','auth/me',token,{business},422)
+    for (const bad of [{name:' '},{name:[]},{name:'x'.repeat(101)},{category:'other'},{role:'admin'}])
+      await put({...business,...bad},0,422)
+    await request('PUT',path,token,{business,revision:0,userId:user.id},422)
+    let revision = 0
+    for (const category of ['wholesaler','shop','restaurant','supermarket','processor','institution']) {
+      const result = await put({...business,category},revision)
+      assert.equal(result.business.category,category)
+      assert.equal(result.revision,++revision)
+    }
+    await put(null,0,409)
+    assert.equal((await get(token)).business.category,'institution')
+    assert.equal((await request('GET','auth/me',token)).user.business,undefined)
+    assert.equal((await get(buyer)).business,null)
+    assert.equal((await put(null,revision)).business,null)
+    await put(business,revision,409)
+    assert.equal((await get(token)).business,null)
+  })
 })
