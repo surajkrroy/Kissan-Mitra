@@ -1055,6 +1055,34 @@ test('order and inventory lifecycle', {
   })
 
 
+  await t.test('13A quote corrects the grouped quantity and checks farmer limits across grades',async()=>{
+    const trade={unitKg:1,retail:20,wholesale:18,minimum:5,maximum:167,threshold:100,variety:'Local',grade:'A'}
+    const data={...product,name:'Quantity rice',quantityKg:250,pickupKg:102,trade}
+    const create=async changes=>(await request('POST','products',farmer,{...data,...changes},201)).data._id
+    await request('POST','products',farmer,{...data,paymentMode:'cod'},422)
+    const first=await create({})
+    await request('PATCH','products/'+first,farmer,{pickupKg:168},422)
+    const second=await create({pickupKg:5})
+    const grade=await create({trade:{...trade,grade:'B',maximum:150},pickupKg:5})
+    const quote=async(ids,quantities,pickup=false)=>(await request('POST','orders/quote',buyer,{ids,quantities,pickup})).data
+    const [solo]=await quote([first],[10],true)
+    assert.equal(solo.minimumKg,105)
+    assert.equal(solo.maximumKg,165)
+    assert.equal(solo.suggestedKg,105)
+    const pair=await quote([first,second],[102,6],true)
+    const row=pair.find(q=>q.id===first)
+    assert.equal(row.suggestedKg,104)
+    assert.equal(row.maximumKg,159)
+    const group=await quote([first,second],[104,6],true)
+    assert.ok(group.every(q=>!q.issue && !q.trade.issue && q.trade.price===18 && q.payment==='online'))
+    const ids=[first,grade]
+    const tooMuch=await quote(ids,[80,80])
+    assert.ok(tooMuch.every(q=>q.suggestedKg===70 && q.trade.tier==='retail'))
+    await request('POST','orders',buyer,{attemptId:randomUUID(),deliveryAddress:'Test destination',
+      items:ids.map(productId=>({productId,quantityKg:80,expectedPricePerKg:20}))},409)
+    assert.ok((await quote(ids,[70,80])).every(q=>q.stock===250 && !q.trade.issue))
+  })
+
   await t.test('13B sample policy, stock, price and service area',async()=>{
     const center={lat:23,lng:85}
     const listing={...product,quantityKg:20,delivery:{minimumKg:15,rangeKm:30,stepKg:5},farmArea:center}
@@ -1115,6 +1143,11 @@ test('order and inventory lifecycle', {
     assert.equal(q.minimumKg,15)
     assert.equal(q.trips,2)
     assert.equal(q.capacityKg,80)
+    assert.equal(q.maximumKg,160)
+    const excessive=(await request('POST','orders/quote',buyer,{ids:[crop._id],quantities:[161],center})).data[0]
+    assert.equal(excessive.suggestedKg,160)
+    assert.match(excessive.issue,/Vehicle limit/)
+    assert.equal((await quote(true)).maximumKg,500)
     await order(14,409)
     await order(161,409)
     duration=2401

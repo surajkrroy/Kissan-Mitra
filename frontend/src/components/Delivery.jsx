@@ -25,7 +25,7 @@ export function DeliveryEditor({form,setForm}) {
       {!form.farmArea && <p className="text-sm text-amber-900">Attach your farm area above to save these limits.</p>}
       {!rule.bands && <button type="button" className="km-button km-outline" onClick={()=>update({rangeKm:rule.rangeKm,bands:[5,10,15,20,30,30],vehicle:{kind:"loose",maxTrips:1}})}>Switch to road &amp; vehicle limits</button>}
       {rule.bands && <button type="button" className="text-left text-sm font-semibold text-green-800 underline" onClick={()=>update({rangeKm:rule.rangeKm,minimumKg:5,stepKg:5})}>Use straight-line limits instead</button>}
-      {rule.bands?<RoadEditor rule={rule} update={update}/>:<>
+      {rule.bands?<RoadEditor form={form} rule={rule} update={update}/>:<>
       <div className="grid gap-4 md:grid-cols-3">{fields.map(([key,label,max])=><label className="text-sm font-semibold" key={key}>{label}
         <input className="mt-2 block w-full rounded-xl border border-slate-200 bg-white p-3" type="number" min="1" max={max} required value={rule[key]} onChange={e=>update({...rule,[key]:e.target.value===''?'':Number(e.target.value)})}/>
       </label>)}</div>

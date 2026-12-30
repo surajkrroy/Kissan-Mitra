@@ -86,9 +86,9 @@ function Cart() {
           <ul className="mt-4 divide-y divide-green-900/10 border-y border-green-900/10">
             {priced.map(item => {
               const row = rows?.find(q=>q.id===item.id)
-              const minimum = Math.max(row?.minimumKg || item.delivery?.minimumKg || 1,item.rate?.minimumKg || 1)
+              const minimum = row?.minimumKg || Math.max(item.delivery?.minimumKg || 1,item.rate?.minimumKg || 1)
               const mode = row?.payment || item.paymentMode
-              const stock = Math.min(item.rate?.maximumKg ?? Infinity,Number(row?.stock ?? item.stock ?? item.quantityKg ?? Infinity))
+              const stock = row?.maximumKg ?? Math.min(item.rate?.maximumKg ?? Infinity,Number(row?.stock ?? item.stock ?? item.quantityKg ?? Infinity))
               return <li key={item.id} className="flex gap-3 py-5 wrap-anywhere sm:gap-5">
                 <CropImage product={item} className="size-14 shrink-0 rounded-xl object-cover sm:size-28" />
                 <div className="min-w-0 flex-1">
@@ -106,14 +106,18 @@ function Cart() {
                     {mode && <p className="text-slate-600">{mode==='cod'?'COD only':mode==='online'?'Online only':'COD or online'}</p>}
                     <TripDetails row={row}/>
                     {row?.rangeKm && <p>Up to {row.rangeKm} km{row.distanceKm!=null && ' · About '+row.distanceKm+' km away'}</p>}
-                    {row?.issue ? <p className="text-amber-900">{row.issue}</p> :
+                    {row?.possible && <p>Allowed for this batch · {minimum}–{stock} kg</p>}
+                    {row?.suggestedKg && row.issue && <p className="text-amber-900">{row.issue}</p>}
+                    {row?.suggestedKg ? <button className="km-button km-outline mt-2"
+                      onClick={()=>updateQuantity(item.id,row.suggestedKg-item.quantity)}>Set {row.suggestedKg} kg and recalculate</button> :
+                      row?.issue ? <p className="text-amber-900">{row.issue}</p> :
                       stock<minimum || stock<item.quantity ? <p className="text-amber-900">Only {stock} kg available · {minimum} kg minimum</p> :
                       item.quantity<minimum ? <button className="km-button km-outline mt-2" onClick={()=>updateQuantity(item.id,minimum-item.quantity)}>Set minimum · {minimum} kg</button> :
-                      minimum>1 && <p className="font-semibold text-green-800">Minimum {minimum} kg</p>}
+                      minimum>1 && !row?.possible && <p className="font-semibold text-green-800">Minimum {minimum} kg</p>}
                   </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center rounded-xl border border-green-900/20 text-sm font-semibold">
-                      <button aria-label={'Decrease ' + item.name} disabled={item.quantity + stepBy(item,-1) < 1} onClick={() => updateQuantity(item.id, stepBy(item,-1))}
+                      <button aria-label={'Decrease ' + item.name} disabled={item.quantity + stepBy(item,-1) < (row?.possible ? minimum : 1)} onClick={() => updateQuantity(item.id, stepBy(item,-1))}
                         className="size-11 rounded-xl text-lg hover:bg-green-50 disabled:opacity-30">−</button>
                       <span className="min-w-14 text-center tabular-nums">{item.quantity} kg</span>
                       <button aria-label={'Increase ' + item.name} disabled={item.quantity + stepBy(item,1) > stock} onClick={() => updateQuantity(item.id, stepBy(item,1))}

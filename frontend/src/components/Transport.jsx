@@ -1,3 +1,5 @@
+import {capacity, quantityWindow} from '../../../backend/src/modules/catalogue/load.mjs'
+
 const input='mt-1 block w-full min-w-0 rounded-xl border border-green-900/15 bg-white p-3 text-base'
 const bands=['0–10','>10–20','>20–30','>30–50','>50–100','>100']
 const dimensions=[['lengthCm','Length (cm)'],['widthCm','Width (cm)'],['heightCm','Height (cm)']]
@@ -8,8 +10,15 @@ function Field({title,value,onChange,min=1,max=3000}) {
   </label>
 }
 
-export function RoadEditor({rule,update}) {
+export function RoadEditor({rule,update,form}) {
   const v=rule.vehicle
+  const capacityKg=capacity(v)
+  const trade=form.trade
+  const limits=rule.bands.map(minimum=>quantityWindow({
+    stock:Number(form.quantityKg) || 5000, minimum:Math.max(minimum,trade?.minimum || 1),
+    maximum:trade?.maximum || 5000, threshold:trade?.threshold || Infinity,
+    cashOnly:form.paymentMode==='cod', vehicle:v,
+  }))
   const change=patch=>update({...rule,vehicle:{...v,...patch}})
   return <>
     <p className="text-sm">Road estimates use rounded locations. If routing is unavailable, buyers can only use pickup when enabled.</p>
@@ -31,6 +40,19 @@ export function RoadEditor({rule,update}) {
       {v.kind==='loose'?<Field title="Bulk density (kg/m³)" value={v.density} max={5000} onChange={density=>change({density})}/>:
         [...dimensions,['netKg','Net crop (kg)',5000],['tareG','Empty weight (g)',100000]].map(([k,title,max])=>
         <Field key={k} title={'Package · '+title} max={max} value={v.pack?.[k]} onChange={value=>change({pack:{...v.pack,[k]:value}})}/>)}
+    </div>
+    <div aria-live="polite" className="space-y-2 rounded-xl bg-white p-4 text-sm">
+      <strong>Delivery capacity</strong>
+      {!capacityKg ? <p>Enter usable dimensions, payload and load details. At least one kg or one whole package must fit.</p> : <>
+        <p>{capacityKg} kg per trip × {v.maxTrips} trips · {capacityKg*v.maxTrips} kg vehicle limit</p>
+        <p className="text-slate-600">Single batch estimate using current stock and pricing rules</p>
+        {limits.map((limit,i)=>rule.rangeKm>[0,10,20,30,50,100][i] &&
+          <div key={i} className="flex flex-wrap justify-between gap-1 border-t border-slate-100 pt-2">
+            <span>{[0,10,20,30,50,100][i]}–{Math.min(rule.rangeKm,[10,20,30,50,100,500][i])} km</span>
+            {limit.possible ? <strong className="text-green-800">{limit.minimumKg}–{limit.maximumKg} kg</strong> :
+              <strong className="text-amber-900">No feasible quantity</strong>}
+          </div>)}
+      </>}
     </div>
     <p className="text-xs">Use whole numbers and safe usable dimensions for this crop. Packages are counted upright in the entered orientation. Each listing uses separate trips.</p>
   </>

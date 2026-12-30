@@ -1,3 +1,4 @@
+import {quantityWindow} from '../../../backend/src/modules/catalogue/load.mjs'
 import { useContext, useState } from 'react'
 import { SessionContext } from '../services/apiClient'
 import { savedIds, toggleSaved } from '../services/favorites'
@@ -33,6 +34,14 @@ export function SaveCrop({ product }) {
 
 export default function CropCard({ product, list = false }) {
   const location = useLocation()
+  const delivery = product.delivery
+  const trade = product.trade
+  const limits = delivery && quantityWindow({
+    stock:product.quantityKg,
+    minimum:Math.max(trade?.minimum || 1,delivery.bands?.[0] ?? delivery.minimumKg),
+    maximum:trade?.maximum, threshold:trade?.threshold,
+    cashOnly:product.paymentMode==='cod', vehicle:delivery.vehicle,
+  })
   return <article className="relative flex min-w-0 flex-col">
     <SaveCrop product={product} />
     <Link to={'/product/' + product._id} state={{ market: location.pathname === '/marketplace' ? location.search : '' }}
@@ -45,10 +54,11 @@ export default function CropCard({ product, list = false }) {
     <div className="flex min-w-0 flex-1 flex-col p-4">
       <h3 className={'truncate text-lg font-bold ' + (list ? 'pr-10' : '')}>{product.name}</h3>
       <p className="mt-1 truncate text-sm text-slate-600">{product.location} · {product.farmer?.name || 'Farmer'}</p>
-      {product.trade && <p className="mt-2 text-sm font-semibold text-green-800">Wholesale ₹{Math.round(product.trade.wholesale*100)/(100*product.trade.unitKg)}/kg · {product.trade.threshold} kg+</p>}
+      {product.trade && product.paymentMode!=='cod' && product.trade.maximum>=product.trade.threshold && <p className="mt-2 text-sm font-semibold text-green-800">Wholesale ₹{Math.round(product.trade.wholesale*100)/(100*product.trade.unitKg)}/kg · {product.trade.threshold} kg+</p>}
       <p className="mt-2 mb-2 text-xs font-medium text-green-800">
         {product.paymentMode==='online'?'Online only':product.paymentMode==='cod'?'COD only':'COD or online'}
-        {product.delivery && ' · '+product.delivery.rangeKm+' km limit · from '+(product.delivery.bands?.[0]??product.delivery.minimumKg)+' kg'}
+        {delivery && ' · '+delivery.rangeKm+' km limit'}
+        {limits?.possible && ' · from '+limits.minimumKg+' kg'}
       </p>
       {Number.isFinite(product.distanceKm) && <p className="mb-2 flex items-center gap-1 text-sm font-semibold text-green-800">
         <Icon name="Location" />{product.distanceKm === 0 ? 'Under 1 km' : 'About ' + product.distanceKm + ' km away'}

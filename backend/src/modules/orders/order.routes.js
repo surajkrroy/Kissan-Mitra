@@ -12,6 +12,7 @@ const { verifiedContact } = require("../auth/mobile");
 const customerReviews = require("./customerReviews");
 const requirePrepayment = req => req.app.locals.requirePrepayment === true || process.env.KM_REQUIRE_PREPAYMENT === "1";
 router.use(authenticate);
+const {quantityWindow}=require('../catalogue/load.mjs');
 const {tradeQuotes,enforceTrade} = require('../catalogue/trade.mjs');
 const {routesFor}=require("./logistics");
 const { quote, sampleQuote, enforce, settlement } = require("./delivery");
@@ -35,14 +36,31 @@ router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
     if (req.body.sample===true) return sampleQuote(p,center,routes,kg);
     const q=quote(p,center,{pickup,routes,kg});
     const line=lines.get(q.id);
-    if (line) {
-      q.trade=line;
-      q.minimumKg=Math.max(q.minimumKg,line.minimumKg);
-      if (line.tier==='wholesale') {
-        if (q.payment==='cod') q.issue='This crop needs an online method for wholesale.';
-        q.payment='online';
-      }
+    if (line) q.trade=line;
+    // An unpriced lookup (product page) knows no other batches yet.
+    if (!amounts || (!p.trade && !pickup && !p.delivery?.bands)) return q;
+    const limits=quantityWindow({
+      stock:q.stock, quantity:kg,
+      minimum:Math.max(q.minimumKg,line?.minimumKg ?? p.trade?.minimum ?? 1),
+      maximum:line?.maximumKg ?? p.trade?.maximum ?? 5000,
+      threshold:line?.threshold ?? p.trade?.threshold,
+      otherKg:line ? line.groupKg-kg : 0,
+      cashOnly:line?.cashOnly || q.payment==='cod',
+      vehicle:pickup ? undefined : p.delivery?.vehicle,
+    });
+    const routeBlocked=q.issue && !q.overCapacity;
+    delete q.overCapacity;
+    if (line?.tier==='wholesale') {
+      if (limits.possible && (line.cashOnly || q.payment==='cod')) q.issue ||= 'Wholesale requires online payment. Reduce the group weight.';
+      q.payment='online';
     }
+    if (!limits.possible) q.issue ||= 'No valid quantity fits this batch. Check stock, delivery limits and other batches.';
+    if (line?.conflict || routeBlocked) {
+      limits.possible=false;
+      delete limits.suggestedKg;
+      q.issue ||= line.issue;
+    }
+    Object.assign(q,limits);
     return q;
   })});
 }));

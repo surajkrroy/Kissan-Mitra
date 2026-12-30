@@ -1,3 +1,5 @@
+import { quantityWindow, capacity } from '../../../backend/src/modules/catalogue/load.mjs'
+import { TransportChoice } from '../components/Transport'
 import { perKg, priceCart, stepBy, linePaise } from '../services/trade'
 import { useQuote } from '../services/useQuote'
 import { Terms, Destination } from '../components/Delivery'
@@ -32,7 +34,8 @@ function ProductView({ id }) {
   }, [product])
 
   const [chosen, setQuantity] = useState(null)
-  const {area,setArea,rows,error:quoteError} = useQuote(user?.role==='buyer' && product?.delivery ? [id] : [])
+  const [pickup,setPickup]=useState(false)
+  const {area,setArea,rows,error:quoteError} = useQuote(!pickup && user?.role==='buyer' && product?.delivery ? [id] : [])
   const delivery = rows?.[0]
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -126,9 +129,9 @@ function ProductView({ id }) {
       localStorage.setItem(key, JSON.stringify(updatedCart))
 
       if (goToCheckout) {
-        navigate('/checkout')
+        navigate(pickup?'/checkout?receive=pickup':'/checkout')
       } else {
-        navigate('/cart')
+        navigate(pickup?'/cart?receive=pickup':'/cart')
       }
     } catch (err) {
       setError(err.message || 'Cart update nahi ho paya.')
@@ -165,21 +168,27 @@ function ProductView({ id }) {
   const inCart = cart.find(row => row.id === id)?.quantity || 0
   const t=product.trade
   const preview = n => priceCart([...cart.filter(i=>i.id!==id),{
-    id,farmerId:product.farmer?._id,category:product.category,name:product.name,trade:t,quantity:inCart+n,price
+    id,farmerId:product.farmer?._id,category:product.category,name:product.name,paymentMode:product.paymentMode,trade:t,quantity:inCart+n,price
   }]).at(-1)
-  const otherKg = t ? preview(1).rate.groupKg-inCart-1 : 0
-  const available = Math.max(0, Math.min(Math.floor(stock),t ? t.maximum-otherKg : Infinity) - inCart)
-  const deliveryMin=delivery?.minimumKg || product.delivery?.minimumKg || 1
-  const minimum = Math.max(1,(t?.minimum||1)-otherKg-inCart,(product.pickupKg?Math.min(product.pickupKg,deliveryMin):deliveryMin)-inCart)
+  const batch = t ? preview(1).rate : null
+  const otherKg = batch ? batch.groupKg-inCart-1 : 0
   const offset=otherKg+inCart
-  const first=t && offset+minimum>=t.threshold ? Math.ceil((offset+minimum)/5)*5-offset : minimum
-  const quantity = chosen ?? first
+  const vehicle=pickup ? undefined : product.delivery?.vehicle
+  const deliveryMin=pickup ? product.pickupKg : delivery?.minimumKg || product.delivery?.bands?.[0] || product.delivery?.minimumKg || 1
+  const bounds=quantityWindow({
+    stock, minimum:Math.max(inCart+1,deliveryMin,batch?.minimumKg || 1),
+    maximum:batch?.maximumKg ?? (vehicle || pickup ? 5000 : Infinity),
+    threshold:batch?.threshold, otherKg, cashOnly:batch?.cashOnly, vehicle,
+  })
+  const available=bounds.possible && !batch?.conflict ? bounds.maximumKg-inCart : 0
+  const minimum=bounds.minimumKg-inCart
+  const quantity = chosen ?? minimum
   const selected=preview(Number(quantity))
   const rate=selected.rate
   const bulk=rate?.tier==='wholesale'
-  const blocked=bulk && product.paymentMode==='cod'
-  const next=n=>change(Math.min(available,Math.max(first,Math.floor(Number(quantity))+stepBy(selected,n))))
-  const valid = !rate?.issue && !blocked && product.status === 'active' && Number.isInteger(Number(quantity)) &&
+  const blocked=bulk && batch.cashOnly
+  const next=n=>change(Math.min(available,Math.max(minimum,Math.floor(Number(quantity))+stepBy(selected,n))))
+  const valid = !(area && !pickup && product.delivery && user && (!delivery || delivery.issue)) && !rate?.issue && !blocked && product.status === 'active' && Number.isInteger(Number(quantity)) &&
     Number(quantity) >= minimum && Number(quantity) <= available
   const buyer = !user || user.role === 'buyer'
   const total = linePaise(selected.price,Number(quantity))/100
@@ -214,8 +223,10 @@ function ProductView({ id }) {
             {t && <div className="mt-3 space-y-1 rounded-xl bg-green-950 p-4 text-sm text-white">
               <strong>{t.variety} · Grade {t.grade}</strong>
               <p>Retail ₹{price}/kg · {t.minimum} kg minimum</p>
-              <p>Wholesale ₹{perKg(t.wholesale,t.unitKg)}/kg from {t.threshold} kg</p>
-              <p>Up to {t.maximum} kg · Wholesale in multiples of 5 kg, online only</p>
+              {product.paymentMode!=='cod' && t.maximum>=t.threshold ?
+                <p>Wholesale ₹{perKg(t.wholesale,t.unitKg)}/kg from {t.threshold} kg · 5 kg steps · Online only</p> :
+                <p>Retail only</p>}
+              <p>Farmer limit · {t.maximum} kg per crop</p>
             </div>}
             <Terms product={product}/>
             <h2 className="mt-4 font-bold">About this crop</h2>
@@ -235,31 +246,36 @@ function ProductView({ id }) {
           <h2 className="flex items-center gap-3 bg-green-950 px-5 py-4 text-lg font-semibold text-white"><Icon name="Cart"/>Order options</h2>
           <div className="p-5">
           {buyer ? <>
-            {product.delivery && user && <div className="mb-4 space-y-2 text-sm">
+            <TransportChoice rows={[product]} pickup={pickup} setPickup={value=>{setPickup(value);change(null)}}/>
+            {!pickup && product.delivery && user && <div className="mb-4 space-y-2 text-sm">
               {area ? <details className="rounded-xl border border-green-900/10 px-3 py-2">
                 <summary className="cursor-pointer py-1 font-semibold text-green-800">Change delivery area</summary>
                 <Destination area={area} setArea={setArea}/>
               </details> : <Destination area={area} setArea={setArea}/>}
               <p role="status" className="font-medium">{quoteError || delivery?.issue || (delivery?.distanceKm!=null ? 'About '+delivery.distanceKm+' km away · Minimum '+delivery.minimumKg+' kg' : delivery ? 'Review delivery at checkout.' : 'Checking delivery…')}</p>
             </div>}
+            {vehicle && capacity(vehicle)>0 && <p className="mb-3 rounded-xl bg-green-50 p-3 text-sm">
+              {capacity(vehicle)} kg per trip · Up to {vehicle.maxTrips} trips
+              {valid && ' · '+Math.ceil((inCart+Number(quantity))/capacity(vehicle))+' needed for this batch'}
+            </p>}
             <label htmlFor="kg" className="font-bold">Quantity (kg)</label>
             <div className="my-3 flex items-center overflow-hidden rounded-xl border border-slate-200">
               <button className="size-12 bg-green-50 text-xl disabled:opacity-40" aria-label="Decrease quantity"
-                disabled={!available || quantity <= first} onClick={() => next(-1)}>−</button>
+                disabled={!available || quantity <= minimum} onClick={() => next(-1)}>−</button>
               <input id="kg" className="min-w-0 flex-1 text-center font-bold" type="number" min={minimum} step="1"
                 max={available} value={quantity} disabled={!available} onChange={e => change(e.target.value)} />
               <button className="size-12 bg-green-50 text-xl disabled:opacity-40" aria-label="Increase quantity"
                 disabled={!available || quantity >= available} onClick={() => next(1)}>+</button>
             </div>
             <div className="mb-3 flex flex-wrap gap-2">
-              {[...new Set([first,5,10,25,...(t?[t.threshold-offset]:[])])].filter(n=>n>=minimum && n<=available && !preview(n).rate?.issue).map(n=>
+              {[...new Set([minimum,5,10,25,...(t?[t.threshold-offset]:[])])].filter(n=>n>=minimum && n<=available && !preview(n).rate?.issue).map(n=>
                 <button key={n} aria-pressed={Number(quantity)===n} onClick={()=>change(n)}
                   className="min-h-11 rounded-xl border border-green-900/15 px-3 text-sm font-semibold aria-pressed:border-green-700 aria-pressed:bg-green-50">{n} kg</button>)}
             </div>
             <p className="text-sm text-slate-600">{inCart} kg in cart · {available} kg can be added</p>
             {inCart > 0 && <Link to="/cart" className="text-sm font-semibold underline">Review cart</Link>}
             {t && <p className="mt-2 text-sm text-green-800" aria-live="polite">{bulk?'Wholesale':'Retail'} · {rate.groupKg} kg across matching batches</p>}
-            {blocked || rate?.issue ? <p className="mt-2 text-sm text-amber-900">{blocked?'This listing only accepts COD. Wholesale requires online payment.':rate.issue}</p> : !valid && <p className="mt-2 text-sm text-amber-800">{available >= minimum ? 'Choose '+minimum+'–'+available+' kg in whole kilograms.' : 'Insufficient stock for this quantity.'}</p>}
+            {blocked || rate?.issue ? <p className="mt-2 text-sm text-amber-900">{blocked?'A matching batch only accepts COD. Wholesale requires online payment.':rate.issue}</p> : !valid && !delivery?.issue && !quoteError && <p className="mt-2 text-sm text-amber-800">{available >= minimum ? 'Choose '+minimum+'–'+available+' kg in whole kilograms.' : 'No additional quantity fits. Review stock, cart and delivery limits.'}</p>}
             <div className="my-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-green-50 p-4">
               <span>{inCart ? 'Added quantity' : 'Subtotal'}</span><output aria-live="polite" className="text-2xl font-bold text-green-800">{valid ? '₹' + total.toFixed(2) : '—'}</output>
             </div>

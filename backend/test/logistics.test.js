@@ -27,3 +27,40 @@ test('road bands are inclusive, configurable, non-decreasing and bounded',()=>{
   }
   assert.equal(roadMinimum(rule.bands,500000),30)
 })
+
+const {quantityWindow,policyIssue}=require('../src/modules/catalogue/load.mjs')
+test('distance, grouped increments, capacity and available stock share one set of bounds',()=>{
+  const options={stock:321,threshold:100,minimum:102,maximum:253,quantity:5}
+  assert.deepEqual(quantityWindow(options),{minimumKg:105,maximumKg:250,possible:true,suggestedKg:105})
+  assert.equal(quantityWindow({...options,stock:104}).possible,false)
+  assert.equal(quantityWindow({...options,otherKg:3}).minimumKg,102)
+  assert.equal(quantityWindow({...options,otherKg:3,quantity:143}).suggestedKg,147)
+  assert.equal(quantityWindow({...options,cashOnly:true}).possible,false)
+  assert.equal(quantityWindow({...options,minimum:5,cashOnly:true,quantity:101}).suggestedKg,99)
+  const truck={...vehicle,kind:'loose',density:10}
+  assert.equal(quantityWindow({...options,vehicle:truck,quantity:161}).suggestedKg,160)
+  assert.equal(quantityWindow({...options,vehicle:truck,otherKg:3}).maximumKg,157)
+  assert.equal(quantityWindow({...options,vehicle,stock:6000,maximum:5000}).maximumKg,2800)
+})
+test('listed bounds and suggested weights agree with exhaustive grouped quantities',()=>{
+  for(const otherKg of [0,3,8,107]) for(const minimum of [5,98,102]) for(const cashOnly of [true,false]) {
+    const valid=Array.from({length:118},(_,k)=>k+1).filter(n=>n>=minimum &&
+      (n+otherKg<100 || (!cashOnly && (n+otherKg)%5===0)))
+    for(const quantity of [1,20,99,102,118,125]){
+      const b=quantityWindow({stock:118,otherKg,minimum,threshold:100,cashOnly,quantity})
+      assert.equal(b.possible,valid.length>0)
+      if(b.possible) {
+        assert.equal(b.minimumKg,valid[0])
+        assert.equal(b.maximumKg,valid.at(-1))
+        assert.ok(valid.includes(b.suggestedKg ?? quantity))
+      } else assert.equal(b.suggestedKg,undefined)
+    }
+  }
+})
+test('contradictory farmer settings fail before publication',()=>{
+  const trade={minimum:5,maximum:102,threshold:100}
+  assert.match(policyIssue({trade,pickupKg:101}),/Pickup/)
+  assert.match(policyIssue({trade,paymentMode:'cod',pickupKg:100}),/Pickup/)
+  assert.match(policyIssue({trade:{...trade,minimum:100},paymentMode:'cod'}),/online/)
+  assert.equal(policyIssue({trade,pickupKg:100}),undefined)
+})

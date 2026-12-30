@@ -30,24 +30,27 @@ const crop = p => JSON.stringify([String(p.farmer?._id ?? p.farmer),clean(p.name
 const key = p => JSON.stringify([crop(p),clean(p.category),clean(p.trade.variety),clean(p.trade.grade)])
 export function tradeQuotes(products, quantities) {
   const totals = new Map()
+  const caps = new Map()
   const groups = new Map()
   const lines = new Map()
   for (const p of products) {
     if (!p.trade) continue
     const id=String(p._id), kg=quantities.get(id)
+    caps.set(crop(p),Math.min(caps.get(crop(p)) ?? 5000,p.trade.maximum))
     totals.set(crop(p),(totals.get(crop(p)) || 0)+kg)
     const k=key(p)
     const group=groups.get(k) || {kg:0,maximum:5000,minimum:5,threshold:p.trade.threshold}
     group.kg+=kg
     group.maximum=Math.min(group.maximum,p.trade.maximum)
     group.minimum=Math.max(group.minimum,p.trade.minimum)
+    group.cashOnly ||= p.paymentMode==='cod'
     group.conflict ||= group.threshold!==p.trade.threshold
     groups.set(k,group)
   }
   for (const p of products) {
     if (!p.trade) continue
     const id=String(p._id), quantity=quantities.get(id)
-    const {kg,minimum,maximum,threshold,conflict}=groups.get(key(p))
+    const {kg,minimum,maximum,threshold,conflict,cashOnly}=groups.get(key(p))
     const bulk=kg>=threshold
     const tier=bulk?'wholesale':'retail'
     const price=perKg(p.trade[tier],p.trade.unitKg)
@@ -56,10 +59,11 @@ export function tradeQuotes(products, quantities) {
     if (conflict) issue='Wholesale thresholds differ. Order these batches separately.'
     else if (!Number.isInteger(quantity) || quantity<=0) issue='Use whole kilograms.'
     else if (totals.get(crop(p))>5000) issue='Maximum 5,000 kg per crop across all grades and varieties.'
+    else if (totals.get(crop(p))>caps.get(crop(p))) issue='Farmer limit is '+caps.get(crop(p))+' kg across all grades and varieties.'
     else if (kg<minimum || kg>maximum) issue='Choose '+minimum+'–'+maximum+' kg for this crop.'
     else if (bulk && kg%5) issue='Wholesale quantity must be a multiple of 5 kg.'
-    lines.set(id,{tier,price,groupKg:kg,minimumKg:Math.max(1,minimum-others),maximumKg:Math.min(maximum-others,5000-totals.get(crop(p))+quantity),
-      threshold,issue,linePaise:linePaise(price,quantity)})
+    lines.set(id,{tier,price,groupKg:kg,minimumKg:Math.max(1,minimum-others),maximumKg:Math.min(maximum-others,caps.get(crop(p))-totals.get(crop(p))+quantity),
+      threshold,issue,conflict:!!conflict,cashOnly:!!cashOnly,linePaise:linePaise(price,quantity)})
   }
   return lines
 }

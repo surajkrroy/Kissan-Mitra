@@ -1,21 +1,5 @@
 const {area}=require('../catalogue/nearby')
-const whole=(n,max,min=1)=>Number.isSafeInteger(n)&&n>=min&&n<=max
-const axes=['lengthCm','widthCm','heightCm']
-
-// Whole cm and kg. Packed loads reserve space and tare for the final partial box too.
-function capacity(v) {
-  if (!v || !axes.every(k=>whole(v[k],3000)) || !whole(v.payloadKg,100000) ||
-      !whole(v.maxTrips,100)) return 0
-  if(v.kind==='loose' && whole(v.density,5000)) {
-    const volume=v.lengthCm*v.widthCm*v.heightCm
-    return Math.min(v.payloadKg,Math.floor(volume*v.density/1e6))
-  }
-  if(v.kind!=='packed'||!axes.every(k=>whole(v.pack?.[k],3000))||
-     !whole(v.pack.netKg,5000)||!whole(v.pack.tareG,100000)) return 0
-  const slots=axes.reduce((count,k)=>count*Math.floor(v[k]/v.pack[k]),1)
-  const byWeight=Math.floor(v.payloadKg*1000/(v.pack.netKg*1000+v.pack.tareG))
-  return Math.min(slots,byWeight)*v.pack.netKg
-}
+const {capacity,whole}=require('../catalogue/load.mjs')
 
 function validRoad(rule) {
   return whole(rule.rangeKm,500) && whole(rule.maxMinutes,1440) &&
@@ -68,7 +52,10 @@ function roadQuote(product,result,routes,kg,sample) {
   if(trip.metres>rule.rangeKm*1000)q.issue='Outside the road delivery range.'
   else if(trip.seconds>rule.maxMinutes*60)q.issue='Travel time exceeds the farm limit.'
   else if(!sample && q.minimumKg>capacityKg*q.maxTrips)q.issue='The delivery minimum exceeds available vehicle capacity.'
-  else if(trips>q.maxTrips)q.issue='Vehicle limit is '+capacityKg*q.maxTrips+' kg across '+q.maxTrips+' trip(s).'
+  else if(trips>q.maxTrips) {
+    q.overCapacity=true
+    q.issue='Vehicle limit is '+capacityKg*q.maxTrips+' kg across '+q.maxTrips+' trip(s).'
+  }
   return q
 }
 module.exports={capacity,validRoad,roadMinimum,routesFor,roadQuote}

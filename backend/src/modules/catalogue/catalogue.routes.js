@@ -13,6 +13,7 @@ const escapeRegex = (value) =>
 
 const validId = (id) => mongoose.isValidObjectId(id);
 
+const {policyIssue}=require('./load.mjs');
 const {validateTrade,perKg} = require('./trade.mjs');
 function validatePricing(body,existing) {
   if (body.trade === undefined && !existing?.trade) return;
@@ -289,7 +290,7 @@ router.post(
     if (!await review.canList(req, req.user.id)) {
       return res.status(403).json({ message: "Farmer approval is required before publishing. Open My profile." });
     }
-    const error = validatePricing(req.body) || validateProductInput(req.body);
+    const error = validatePricing(req.body) || validateProductInput(req.body) || policyIssue(req.body);
 
     if (error) {
       return res.status(422).json({ success: false, message: error });
@@ -404,6 +405,10 @@ router.patch(
       product[field] = field === "farmArea" ? area(value) || undefined : value;
     }
 
+    if (["trade","pickupKg","delivery","paymentMode"].some(k=>Object.hasOwn(req.body,k))) {
+      const conflict=policyIssue(product);
+      if (conflict) return res.status(422).json({message:conflict});
+    }
     if (product.delivery && !product.farmArea) return res.status(422).json({message:"Attach the farm area for delivery limits"});
     if (Object.hasOwn(req.body, "status")) {
       product.status = req.body.status;

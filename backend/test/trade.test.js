@@ -34,3 +34,10 @@ test('crop cap spans grades but stays separate per farmer',()=>{
 test('legacy listings retain existing pricing',()=>{
   assert.equal(tradeQuotes([{...p,trade:undefined}],new Map([['1',100]])).size,0)
 })
+test('lower farmer crop cap applies across varieties without combining their price tiers',()=>{
+  const second={trade:{...trade,maximum:80,grade:'B'}}
+  assert.equal(pair(45,35,second).maximumKg,45)
+  assert.match(pair(46,35,second).issue,/80 kg/)
+  assert.equal(pair(45,35,second).tier,'retail')
+  assert.equal(pair(70,35,{...second,farmer:'Other'}).issue,'')
+})

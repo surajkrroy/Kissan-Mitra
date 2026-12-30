@@ -110,7 +110,8 @@ function Checkout() {
     const changed=row.trade?.price!==item.rate?.price || row.trade?.tier!==item.rate?.tier
     const issue=row.issue || (changed?'Pricing changed. Remove this crop and add it again.':'') || row.trade?.issue || (Math.max(item.quantity,row.minimumKg)>row.stock?'Insufficient stock for this delivery.':
       item.quantity<row.minimumKg?'Increase to '+row.minimumKg+' kg to continue.':'')
-    return {item,row,issue}
+    const correction=row.suggestedKg ?? (!row.issue && item.quantity<row.minimumKg && row.stock>=row.minimumKg ? row.minimumKg : null)
+    return {item,row,issue,correction:changed ? null : correction}
   })
   const blocked=!rows || checks.some(c=>c.issue)
   function increase(item,quantity){
@@ -435,16 +436,17 @@ function Checkout() {
                   {limited && <Destination area={area} setArea={setArea} disabled={loading}/>}
                   {quoteError ? <p role="alert">{quoteError} <Link to="/cart" className="underline">Review cart</Link></p> :
                     !rows ? <p role="status">Checking farm limits…</p> :
-                    checks.map(({item,row,issue})=><div key={item.id} className={"rounded-xl border p-4 text-sm wrap-anywhere "+(issue?"border-amber-200 bg-amber-50":"border-green-900/10 bg-green-50")}>
+                    checks.map(({item,row,issue,correction})=><div key={item.id} className={"rounded-xl border p-4 text-sm wrap-anywhere "+(issue?"border-amber-200 bg-amber-50":"border-green-900/10 bg-green-50")}>
                       <strong>{item.name} · {item.quantity} kg {item.rate && "· "+item.rate.tier}</strong>
                       {row && <p>{row?.payment==='online'?'Online only':row?.payment==='cod'?'COD only':'COD or online'}
                         {row?.rangeKm && ' · '+row.rangeKm+' km limit'}
                         {row?.distanceKm!=null && ' · ~'+row.distanceKm+' km away · '+row.minimumKg+' kg minimum'}</p>}
                       <TripDetails row={row}/>
                       {issue && <p className="mt-2 text-amber-900">{issue}</p>}
-                      {row && !row.issue && item.quantity<row.minimumKg && row.stock>=row.minimumKg &&
+                      {row?.possible && <p>Allowed for this batch · {row.minimumKg}–{row.maximumKg} kg</p>}
+                      {correction &&
                         <button type="button" className="km-button km-outline mt-3" disabled={loading}
-                          onClick={()=>increase(item,row.minimumKg)}>Set {row.minimumKg} kg and recalculate</button>}
+                          onClick={()=>increase(item,correction)}>Set {correction} kg and recalculate</button>}
                     </div>)}
                   <Link to="/about" className="text-sm font-semibold text-green-800 underline">Delivery, return & payment terms</Link>
                 </section>
