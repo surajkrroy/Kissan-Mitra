@@ -25,7 +25,7 @@ export default function Navbar() {
     [farm + '?view=listings', 'My listings', 'Leaf'],
     [farm + '?view=add', 'Add crop', 'Leaf'],
     [farm + '?view=orders', 'Orders'])
-  if (user && ['farmer', 'buyer'].includes(user.role)) links.push(['/samples', 'Samples', 'Leaf'])
+  if (user && ['farmer', 'buyer'].includes(user.role)) links.push(['/offers','Offers & chat','Mandi Prices'],['/samples', 'Samples', 'Leaf'])
   if (user && !partner && user.role !== 'admin') links.push(['/support','Help & complaints','About'])
   if (!admin) links.push(['/about', 'About'])
   const primary = partner?['/partner','/marketplace']:user?.role === 'farmer' ? [farm,farm+'?view=listings',farm+'?view=orders'] : ['/marketplace','/cart','/orders']

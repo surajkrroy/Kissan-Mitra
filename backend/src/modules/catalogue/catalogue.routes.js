@@ -6,6 +6,7 @@ const asyncHandler = require("../../utils/asyncHandler");
 const { area, nearbyPipeline } = require("./nearby");
 const review = require("../users/verification");
 const Product = require("./product.model");
+const { availability,guardEdit } = require('../orders/offers')
 const Order = require("../orders/order.model");
 
 const escapeRegex = (value) =>
@@ -189,6 +190,7 @@ const marketplace = asyncHandler(async (req, res) => {
       const [result] = await Product.aggregate(nearbyPipeline(filter, center, radius, sort, page, limit));
       const total = result.counts[0]?.total || 0;
       const items = await Product.populate(result.items, { path: "farmer", select: "name address" });
+      await availability(items)
       return res.json({ success: true, data: items, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
     }
     const [items, total] = await Promise.all([
@@ -200,6 +202,7 @@ const marketplace = asyncHandler(async (req, res) => {
         .lean(),
       Product.countDocuments(filter),
     ]);
+    await availability(items)
 
     res.json({
       success: true,
@@ -277,6 +280,7 @@ router.get(
       });
     }
 
+    await availability([item])
     res.json({ success: true, data: item });
   })
 );
@@ -356,6 +360,7 @@ router.patch(
       return res.status(409).json({ success: false, message: conflict });
     }
     // Include the version read above in the save condition, even for legacy clients.
+    await guardEdit(product)
     product.$where = { updatedAt: product.updatedAt };
     const allowedKeys = [...editableFields, "status", "expectedUpdatedAt"];
     const unknownKeys = Object.keys(req.body).filter(
@@ -476,6 +481,7 @@ router.delete(
 
     // Checkout writes this same document, so a concurrent sale forces a retry.
     await mongoose.connection.transaction(async session => {
+      await guardEdit(product,session)
       const removed = await Product.deleteOne({ _id: product._id, farmer: product.farmer }, { session });
       if (!removed.deletedCount) {
         throw Object.assign(new Error("Product not found"), { statusCode: 404 });

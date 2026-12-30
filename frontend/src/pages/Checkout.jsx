@@ -1,5 +1,5 @@
 import { CheckoutAddresses } from '../components/Addresses'
-import { priceCart, lineAmount } from '../services/trade'
+import { priceCart, lineAmount, linePaise } from '../services/trade'
 import { useQuote } from '../services/useQuote'
 import {TransportChoice,TripDetails} from '../components/Transport'
 import { Destination } from '../components/Delivery'
@@ -7,7 +7,7 @@ import { ReviewHeader, OrderReview } from '../components/OrderReview'
 import { openTestCheckout } from '../services/razorpayTest'
 import { cartKey, readCart } from '../services/cart'
 import { useContext, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { apiRequest, orderApi, SessionContext } from '../services/apiClient'
 
 const draftKey = 'km_checkout_draft'
@@ -28,8 +28,14 @@ function finish(key, name, attempt) {
 }
 
 function Checkout() {
+  const {search}=useLocation()
+  const offerId=new URLSearchParams(search).get('offer') || undefined
+  return <CheckoutForm key={offerId||'cart'} offerId={offerId}/>
+}
+
+function CheckoutForm({offerId}) {
   const { user, contact } = useContext(SessionContext)
-  const key = cartKey(user)
+  const key = offerId ? 'km_deal_'+user.id+'_'+offerId : cartKey(user)
   const [cartItems, setCartItems] = useState(() => readCart(key))
   const [form, setForm] = useState({
     fullName: user.name || '',
@@ -95,9 +101,18 @@ function Checkout() {
   }, [key, pendingKey])
 
 
-  const priced=priceCart(cartItems)
+  const priced=offerId ? cartItems.map(item=>({...item,rate:{price:item.price,tier:'wholesale',
+    linePaise:linePaise(item.price,item.quantity)}})) : priceCart(cartItems)
+  const [now,setNow]=useState(()=>Date.now())
+  useEffect(()=>{
+    if (!offerId) return
+    const timer=setInterval(()=>setNow(Date.now()),1000)
+    return ()=>clearInterval(timer)
+  },[offerId])
+  const seconds=Math.ceil((Date.parse(cartItems[0]?.holdUntil)-now)/1000)
+  const expired=offerId && !(seconds>0)
   const [pickup,setPickup]=useState(()=>new URLSearchParams(window.location.search).get('receive')==='pickup')
-  const { area,setArea,rows,error:quoteError }=useQuote(cartItems.map(item=>item.id),cartItems.map(item=>item.quantity),false,pickup)
+  const { area,setArea,rows,error:quoteError }=useQuote(cartItems.map(item=>item.id),cartItems.map(item=>item.quantity),false,pickup,offerId)
   const limited= !pickup && rows?.some(row=>row.rangeKm)
   const cod=policy==='standard' && rows?.every(row=>row.payment!=='online')
   const online=rows?.every(row=>row.payment!=='cod')
@@ -111,9 +126,9 @@ function Checkout() {
     const issue=row.issue || (changed?'Pricing changed. Remove this crop and add it again.':'') || row.trade?.issue || (Math.max(item.quantity,row.minimumKg)>row.stock?'Insufficient stock for this delivery.':
       item.quantity<row.minimumKg?'Increase to '+row.minimumKg+' kg to continue.':'')
     const correction=row.suggestedKg ?? (!row.issue && item.quantity<row.minimumKg && row.stock>=row.minimumKg ? row.minimumKg : null)
-    return {item,row,issue,correction:changed ? null : correction}
+    return {item,row,issue,correction:changed || offerId ? null : correction}
   })
-  const blocked=!rows || checks.some(c=>c.issue)
+  const blocked=expired || !rows || checks.some(c=>c.issue)
   function increase(item,quantity){
     const current=readCart(key)
     if(JSON.stringify(current)!==JSON.stringify(cartItems)){
@@ -189,6 +204,7 @@ function Checkout() {
     }
 
     const items = priced.map((item) => ({
+      ...(offerId && {offerId}),
       productId: String(item.id || ''),
       quantityKg: Number(item.quantity),
       expectedPricePerKg: Number(item.price),
@@ -295,7 +311,13 @@ function Checkout() {
   return (
     <main className="min-h-screen bg-[#f7f9f6] py-7 text-green-950">
       <section className="km-container">
-        <ReviewHeader checkout />
+        {offerId ? <header className="mb-6">
+          <Link to={'/offers?id='+offerId} className="font-semibold text-green-800">← Offers &amp; chat</Link>
+          <h1 className="my-2 text-3xl font-bold">Wholesale checkout</h1>
+          <p className="rounded-xl bg-green-100 p-4 font-medium tabular-nums">{expired ?
+            'Stock hold ended. Review the crop or make a new offer.' :
+            'Agreed rate · Stock held for '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' · Your regular cart stays separate.'}</p>
+        </header> : <ReviewHeader checkout />}
         {pending ? (
           <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 shadow-sm">
             <h2 className="text-xl font-bold">Check your previous checkout</h2>
@@ -522,14 +544,14 @@ function Checkout() {
                     disabled={blocked || !method || loading || cartItems.length === 0}
                     className="km-button mt-5 w-full disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'Processing…' : blocked ? 'Check delivery' : !method ? 'Check payment options' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
+                    {loading ? 'Processing…' : expired ? 'Hold ended' : blocked ? 'Check delivery' : !method ? 'Check payment options' : method === 'cod' ? 'Place Order' : method === 'razorpay-test' ? 'Open Razorpay Test Mode' : 'Run test payment'}
                   </button>
 
                   <Link
-                    to="/cart"
+                    to={offerId?'/offers?id='+offerId:'/cart'}
                     className="mt-3 block text-center text-green-700 font-semibold hover:text-green-800"
                   >
-                    ← Back to Cart
+                    {offerId?'← Back to offer':'← Back to Cart'}
                   </Link>
               </OrderReview>
             </div>

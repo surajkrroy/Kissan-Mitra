@@ -94,4 +94,14 @@ Farmers using tiered pricing can choose a reference market while editing a crop.
 
 Comparison requires a matching commodity name, variety, grade and market identity. Matching ignores case and whitespace. The latest matching arrival in a complete filtered response supplies the modal wholesale rate per quintal. Divide by 100 for the per-kg comparison against the selected tier. The product page shows the arrival date. A feed outage with cached fallback, missing identifiers, incomplete results, future dates or conflicting latest rates produces no price difference. Listings without variety and grade can still browse reports. The mandi board accepts report filters in the URL and offers both units.
 
-The current feed has no market coordinates. Farmers choose their nearest relevant mandi manually. Automatic distance ranking needs verified market coordinates. No farmer coordinates are sent to the report service. Negotiation, offer reservations and advance booking are separate increments.
+The current feed has no market coordinates. Farmers choose their nearest relevant mandi manually. Automatic distance ranking needs verified market coordinates. No farmer coordinates are sent to the report service. See the next section for negotiation and stock holds. Advance booking remains separate.
+
+## Phase 13B • private offers and checkout holds (Q51, Q67B)
+
+A signed-in buyer opens a discussion on one active online-capable batch with wholesale terms. Buyer proposals allow 24 hours for a response. The farmer selects 1–24 hours when accepting or countering. Both parties can chat until agreement, decline or expiry. A revision check prevents accepting an outdated proposal. A buyer accepting the farmer's counteroffer keeps its original deadline. The basic contact filter rejects common phone numbers, links and email addresses. It cannot detect all disguised contact information.
+
+Only the participants can read a thread. The inbox refreshes every 10 seconds. Separate offer records use the wholesale:productId:objectId key space in testreceipts, alongside checkout records, with no additional Atlas privileges. Before scaling, add dedicated participant indexes and decide retention for closed discussions.
+
+A buyer may start a 15-minute checkout before agreement expiry. A retry returns the original deadline. The transaction writes the product version to serialize competing holds and stock changes. Public stock and order validation subtract other unexpired holds. The farmer's own listing shows physical stock and editing is blocked during a hold. Time expiry removes the hold from available-stock calculations without incrementing stock. The offer itself becomes unusable. The original offer deadline never shortens a started hold.
+
+The separate checkout binds buyer, farmer, listing, crop, variety, grade, kg, integer paise per kg and one payment attempt. The order and hold consumption commit together. Existing delivery and payment eligibility rules still apply. Payment is test only. A closed or expired payment attempt must not be reused. Late test captures after expiry require review. No live refunds or settlements are enabled here.

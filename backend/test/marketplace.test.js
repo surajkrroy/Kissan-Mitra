@@ -7,7 +7,7 @@ const { mkdtemp, rm } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const mongoose = require('mongoose')
-const app = require('../src/app')
+let app = require('../src/app')
 
 async function listen(t) {
   const server = app.listen(0, '127.0.0.1')
@@ -157,7 +157,7 @@ test('order and inventory lifecycle', {
       assert.deepEqual(await capture(client).then(s => s.rows), data.rows)
     } finally { await client.close() }
   })
-  const root = await listen(t)
+  let root = await listen(t)
   async function request(method, path, token, body, status = 200) {
     const response = await fetch(root + '/api/v1/' + path, {
       method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
@@ -1278,6 +1278,12 @@ test('order and inventory lifecycle', {
     assert.deepEqual((await get('jobs')).data,[])
   })
 
+  // Give the profile scenarios their own Express instance and limiter window.
+  // The suite makes more than 100 auth requests from a single loopback client.
+  delete require.cache[require.resolve('../src/app')]
+  app = require('../src/app')
+  root = await listen(t)
+
   await t.test('12 saved addresses are private, opt-in, bounded and revision checked',async t=>{
     const initial=app.locals.profileEdits
     t.after(()=>{app.locals.profileEdits=initial})
@@ -1350,5 +1356,89 @@ test('order and inventory lifecycle', {
     assert.equal((await put(null,revision)).business,null)
     await put(business,revision,409)
     assert.equal((await get(token)).business,null)
+  })
+
+  await t.test('13B private wholesale agreement, expiry, stock contention and agreed checkout',async t=>{
+    const original=app.locals.paymentSimulator
+    app.locals.paymentSimulator=true
+    t.after(()=>{app.locals.paymentSimulator=original})
+    const trade={unitKg:1,retail:20,wholesale:18,minimum:5,maximum:450,threshold:100,variety:'Local',grade:'A'}
+    const id=(await request('POST','products',farmer,{...product,quantityKg:120,trade},201)).data._id
+    const other=await register('negotiator','buyer')
+    const stranger=await register('unrelated','farmer')
+    const stock=async()=> (await request('GET','products/'+id)).data.quantityKg
+    const path='orders/offers'
+    const bid={product:id,kg:100,price:16}
+    const open=async token=>(await request('POST',path,token,bid,201)).data
+    const post=async(o,token,action,body={},status=200)=>(await request('POST',path+'/'+o.id,token,
+      {revision:o.revision,action,...body},status)).data
+    const start=async(o,token,status=200)=>(await request('POST',path+'/'+o.id+'/start',token,{},status)).data
+    const Offer=mongoose.model('WholesaleOffer')
+    const past=new Date(0)
+    await request('POST',path,buyer,{...bid,kg:95},409)
+    const a=await open(buyer)
+    await request('GET',path+'/'+a.id,other,undefined,404)
+    await post(a,stranger,'accept',{hours:4},404)
+    await post(a,buyer,'accept',{},409)
+    await post(a,farmer,'accept',{hours:25},422)
+    await post(a,farmer,'message',{text:'call 123 456 7890'},422)
+    const chat=await post(a,farmer,'message',{text:'Fresh harvest tomorrow.'})
+    assert.equal(chat.events.at(-1).text,'Fresh harvest tomorrow.')
+    await post(a,farmer,'accept',{hours:2},409)
+    const counter=await post(chat,farmer,'counter',{kg:110,price:17.25,hours:4})
+    const agreed=await post(counter,buyer,'accept')
+    assert.equal(agreed.expires,counter.expires)
+    assert.equal(agreed.kg,110)
+    const second=await post(await open(other),farmer,'accept',{hours:24})
+    const stale=await post(await open(other),farmer,'accept',{hours:1})
+    await Offer.updateOne({_id:stale.id},{$set:{expires:past}})
+    await start(stale,other,409)
+    assert.equal(await stock(),120)
+    const competitors=[[agreed,buyer],[second,other]]
+    const results=await Promise.all(competitors.map(([o,token])=>fetch(root+'/api/v1/'+path+'/'+o.id+'/start',
+      {method:'POST',headers:{Authorization:'Bearer '+token}})))
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+    const [winner,owner]=competitors[results.findIndex(r=>r.ok)]
+    const hold=await start(winner,owner)
+    assert.equal(hold.holdUntil,(await start(winner,owner)).holdUntil)
+    assert.equal(await stock(),120-winner.kg)
+    await request('PATCH','products/'+id,farmer,{quantityKg:200},409)
+    await request('DELETE','products/'+id,farmer,undefined,409)
+    const normal={attemptId:randomUUID(),paymentMethod:'simulator',scenario:'approve',
+      deliveryAddress:'Test destination Ranchi',items:[{productId:id,quantityKg:100,expectedPricePerKg:18}]}
+    await request('POST','orders',other,normal,409)
+    await Offer.updateOne({_id:winner.id},{$set:{holdUntil:past}})
+    assert.equal(await stock(),120)
+    assert.equal(await stock(),120)
+    await start(winner,owner,409)
+    const final=await post(await open(buyer),farmer,'accept',{hours:1})
+    await start(final,buyer)
+    await Offer.updateOne({_id:final.id},{$set:{expires:past}})
+    const quote={ids:[id],quantities:[100],offerId:final.id}
+    await request('POST','orders/quote',other,quote,409)
+    await request('POST','orders/quote',buyer,{...quote,quantities:[105]},409)
+    const line=(await request('POST','orders/quote',buyer,quote)).data[0]
+    assert.equal(line.trade.price,16)
+    assert.equal(line.stock,120)
+    const item={productId:id,offerId:final.id,quantityKg:100,expectedPricePerKg:16}
+    const checkout={...normal,attemptId:randomUUID(),items:[item]}
+    await request('POST','orders',buyer,{...checkout,attemptId:randomUUID(),items:[{...item,expectedPricePerKg:1}]},409)
+    const gateway=require('../src/modules/orders/razorpayTest')
+    t.mock.method(gateway,'enabled',()=>true)
+    t.mock.method(gateway,'api',async(path,body)=>{
+      if(path==='orders') return {...body,id:'order_offer'}
+      if(path==='orders/order_offer/payments') return {items:[{id:'pay_offer',order_id:'order_offer',
+        currency:'INR',amount:160000,amount_refunded:0,captured:true,status:'captured'}]}
+      throw Error('Unexpected provider call')
+    })
+    const paid={...checkout,paymentMethod:'razorpay-test',scenario:undefined}
+    assert.equal((await request('POST','orders',buyer,paid,202)).checkout.amount,160000)
+    await request('POST','orders',buyer,{...paid,attemptId:randomUUID()},409)
+    const order=(await request('POST','orders',buyer,paid,201)).data
+    assert.equal(order.totalAmount,1600)
+    assert.equal(order.items[0].pricePerKg,16)
+    assert.equal((await request('POST','orders',buyer,paid,201)).data._id,order._id)
+    assert.equal(await stock(),20)
+    await start(final,buyer,409)
   })
 })

@@ -18,6 +18,8 @@ const {routesFor}=require("./logistics");
 const { quote, sampleQuote, enforce, settlement } = require("./delivery");
 const User = require("../users/user.model");
 const { area } = require("../catalogue/nearby");
+const offers = require('./offers')
+router.use('/offers', offers.router)
 router.use("/support", require("./support"));
 router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
   const { ids, center, pickup=false } = req.body || {};
@@ -29,8 +31,12 @@ router.post("/quote", allowRoles("buyer"), asyncHandler(async(req,res)=>{
   const amounts=req.body.quantities;
   if (amounts!==undefined && (!Array.isArray(amounts) || amounts.length!==ids.length ||
     amounts.some(n=>!Number.isFinite(n)||n<=0))) return res.status(422).json({message:'Invalid quantities.'});
+  const quantities=new Map(ids.map((id,i)=>[id.toLowerCase(),amounts?.[i]]))
+  const deal=await offers.held(req.body.offerId,req.user.id,products,quantities,req.body.sample)
+  await offers.availability(products,deal?._id)
   const routes=await routesFor(products,center,pickup);
-  const lines=amounts ? tradeQuotes(products,new Map(ids.map((id,i)=>[id.toLowerCase(),amounts[i]]))) : new Map();
+  const lines=amounts ? tradeQuotes(products,quantities) : new Map();
+  offers.applyRate(lines,deal)
   res.set("Cache-Control","no-store").json({data:products.map(p=>{
     const kg=amounts?.[ids.findIndex(id=>id.toLowerCase()===String(p._id))];
     if (req.body.sample===true) return sampleQuote(p,center,routes,kg);
@@ -194,6 +200,9 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     const reason = scenario === "cancel" ? "cancelled" : "declined";
     return res.status(422).json({ message: "Test payment " + reason + ". No order placed. Your cart is unchanged." });
   }
+  const offerId=items.find(i=>i.offerId!==undefined)?.offerId
+  if (offerId!==undefined && (items.length!==1 || sample || paymentMethod==='cod'))
+    return res.status(422).json({message:'Checkout one negotiated crop with online payment.'})
   const receiptId = req.user.id + ":" + attemptId;
   const center = pickup ? null : area(req.body.center);
   const fingerprint = createHash("sha256")
@@ -219,13 +228,30 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
     const count = await Product.countDocuments({ _id: { $in: [...normalized.keys()] }, ...await review.publicScope(req) });
     if (count !== normalized.size) return res.status(409).json({ message: "A listing is unavailable. Review your cart." });
   }
-  let routes;
+  let routes, agreement;
   if (!await Receipt.exists({_id:receiptId, "orders.0":{$exists:true}})) {
     const crops = await Product.find({_id:{$in:[...normalized.keys()]}}).lean();
     routes=await routesFor(crops,center,pickup);
-    if (online) for (const p of crops) enforce(p, center, normalized.get(String(p._id)), paymentMethod,sample,pickup,routes);
+    agreement=await offers.held(offerId,req.user.id,crops,normalized,sample)
+    if (online || agreement) {
+      await offers.availability(crops,agreement?._id)
+      for (const p of crops) {
+        const kg=normalized.get(String(p._id))
+        if (kg>p.quantityKg) throw Object.assign(Error('Insufficient stock for checkout.'),{statusCode:409})
+        enforce(p,center,kg,paymentMethod,sample,pickup,routes)
+      }
+    }
+    if (agreement) {
+      if (expectedPrices.get(agreement.product)!==agreement.paise/100)
+        return res.status(409).json({message:'Check the agreed rate.'})
+      if (online || lab) {
+        if (!await Receipt.exists({_id:receiptId,request:fingerprint,closed:{$ne:true}}))
+          return res.status(409).json({message:'Checkout closed or changed.'})
+        await offers.claim(agreement,receiptId)
+      }
+    }
   }
-  const paid = online && await razorpay.prepare(Receipt, receiptId, fingerprint, normalized, expectedPrices, req.body.proof);
+  const paid = online && await razorpay.prepare(Receipt, receiptId, fingerprint, normalized, expectedPrices, req.body.proof, agreement);
   if (paid?.checkout) return res.status(202).set("Cache-Control", "no-store").json({ checkout: paid.checkout });
   let verified;
   const session = await mongoose.startSession();
@@ -246,10 +272,17 @@ router.post("/", allowRoles("buyer"), asyncHandler(async (req, res) => {
       await Receipt.updateOne({ _id: receiptId }, { $inc: { revision: 1 } }, { session });
       const groups = new Map();
       const listings=await Product.find({_id:{$in:[...normalized.keys()]}}).session(session).lean();
+      const deal=await offers.held(offerId,req.user.id,listings,normalized,sample,session)
+      await offers.availability(listings,deal?._id,session)
       const lines=sample ? new Map() : tradeQuotes(listings,normalized);
+      offers.applyRate(lines,deal)
+      if (deal) await offers.claim(deal,receiptId,session)
       for (const [productId, quantityKg] of normalized) {
         const line=lines.get(productId);
         enforceTrade(line,paymentMethod);
+        const available=listings.find(p=>String(p._id)===productId)
+        if (available && available.quantityKg<quantityKg)
+          throw Object.assign(Error('One or more products are unavailable or have insufficient stock'),{statusCode:409})
         const product = await Product.findOneAndUpdate({ _id: productId, status: "active", quantityKg: { $gte: quantityKg } }, { $inc: { quantityKg: -quantityKg } }, { returnDocument: "after", session });
         if (!product) { const error = new Error("One or more products are unavailable or have insufficient stock"); error.statusCode = 409; throw error; }
         if (!groups.has(String(product.farmer)) && !await review.canList(req, product.farmer, session)) {

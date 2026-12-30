@@ -283,6 +283,9 @@ function ProductView({ id }) {
             {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
             <button className="km-button w-full disabled:opacity-50" onClick={() => addToCart(false)} disabled={!valid}><Icon name="Cart" />Add to Cart</button>
             <button className="km-button km-outline mt-3 w-full disabled:opacity-50" onClick={() => addToCart(true)} disabled={!valid}>{cart.length ? 'Add & review checkout' : 'Buy now'} →</button>
+            {user?.role==='buyer' && t && product.paymentMode!=='cod' &&
+              Math.ceil(Math.max(t.threshold,t.minimum)/5)*5<=Math.min(t.maximum,stock) &&
+              <Link className="km-button km-outline mt-3 w-full" to={'/offers?product='+id+'&kg='+quantity}>Negotiate wholesale price</Link>}
             {stock >= 1 && product.samples?.mode!=='off' && (product.samples?.mode==='free' || product.paymentMode !== 'online') && <Link className="km-button mt-3 w-full bg-green-50 text-green-900 hover:bg-green-100"
               to={'/request-sample?product=' + id}><Icon name="Leaf" />{product.samples?.mode==='free'?'Request free sample':'Request sample'}</Link>}
           </> : <p>Only buyers can place an order.</p>}

@@ -24,6 +24,7 @@ import About from './pages/About'
 import Support from './pages/Support'
 
 const FarmerDashboard = lazy(() => import('./pages/FarmerDashboard'))
+const Offers = lazy(() => import('./pages/Offers'))
 const ProductDetails = lazy(() => import('./pages/ProductDetails'))
 const MandiPrices = lazy(() => import('./pages/MandiPrices'))
 
@@ -42,6 +43,7 @@ const permissions = {
   '/samples': ['buyer', 'farmer'],
   '/favorites': ['buyer'],
   '/checkout': ['buyer'],
+  '/offers': ['buyer','farmer'],
   '/orders': ['buyer'],
   '/order-tracking': ['buyer'],
   '/admin/dashboard': ['admin'],
@@ -192,6 +194,7 @@ function App() {
           <Route path="/partner" element={<Protected path="/partner"><Navbar /><PartnerPage /></Protected>} />
           <Route path="/notifications" element={<Protected path="/notifications"><Navbar /><Notifications /></Protected>} />
           <Route path="/profile" element={<Protected path="/profile"><Navbar /><Profile /></Protected>} />
+          <Route path="/offers" element={<Protected path="/offers"><Navbar /><Offers /></Protected>} />
           <Route path="/orders" element={<Protected path="/orders"><Navbar /><Orders /></Protected>} />
           <Route path="/order-tracking" element={<Protected path="/order-tracking"><Navbar /><OrderTracking /></Protected>} />
           <Route path="/checkout" element={<Protected path="/checkout"><Navbar /><Checkout /></Protected>} />

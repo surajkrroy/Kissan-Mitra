@@ -37,7 +37,7 @@ function signatureValid(proof, orderId, secret) {
 }
 
 // No provider calls inside retryable MongoDB transactions.
-async function prepare(Receipt, receiptId, fingerprint, quantities, prices, proof) {
+async function prepare(Receipt, receiptId, fingerprint, quantities, prices, proof, agreement) {
   const filter = { _id: receiptId, request: fingerprint, closed: { $ne: true } }
   const prior = await Receipt.findOne(filter).lean()
   if (!prior) fail(409, 'Checkout closed or changed.')
@@ -50,6 +50,7 @@ async function prepare(Receipt, receiptId, fingerprint, quantities, prices, proo
     const rows = await Product.find({ _id: { $in: [...quantities.keys()] }, status: 'active' }).lean()
     if (rows.length !== quantities.size) fail(409, 'Product unavailable.')
     const lines=tradeQuotes(rows,quantities)
+    require('./offers').applyRate(lines,agreement)
     amount = 0
     for (const row of rows) {
       const id = String(row._id)
